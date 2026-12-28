@@ -367,6 +367,39 @@
         color: var(--danger);
       }
 
+      /* Сколько сейчас должно быть накоплено */
+      .now {
+        flex: 1 0 100%;
+        font: 12px var(--mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .now:empty {
+        display: none;
+      }
+
+      .now b {
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .now sup {
+        font-size: 9px;
+      }
+
+      .tog {
+        flex: 0 0 auto;
+        padding: 0 14px;
+        font-size: 13px;
+      }
+
+      .tog.on {
+        color: var(--acc);
+        border-color: color-mix(in srgb, var(--acc) 50%, var(--line2));
+      }
+
       /* ---------- Адаптив ---------- */
 
       @media (max-height: 300px) {
@@ -491,12 +524,18 @@
           <button class="st" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
         </div>
         <div class="note">Множитель дохода для всех вкладок</div>
+        <div class="row">
+          <div class="lbl">Пуши</div>
+          <button class="st tog" type="button" id="notifBtn" data-notif="1">выкл</button>
+        </div>
+        <div class="note" id="notifNote">Уведомление, когда отсчёт на любой вкладке дойдёт до нуля</div>
         <div class="note" id="version"></div>
       </section>
 
       <section class="result calc" aria-live="off">
         <span class="big" id="big">—</span>
         <span class="eta" id="eta"></span>
+        <span class="now" id="now"></span>
       </section>
     </div>
 
@@ -506,7 +545,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2026-12-28.7";
+        const VERSION = "2026-12-28.8";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -706,7 +745,15 @@
         const $ = (s) => document.querySelector(s);
         const flds = Object.fromEntries(FIELDS.map((f) => [f, document.getElementById(f)]));
         const tabBtns = Array.from(document.querySelectorAll(".tab"));
-        const el = { big: $("#big"), eta: $("#eta"), boost: $("#boost"), boostTab: $("#boostTab") };
+        const el = {
+          big: $("#big"),
+          eta: $("#eta"),
+          now: $("#now"),
+          boost: $("#boost"),
+          boostTab: $("#boostTab"),
+          notifBtn: $("#notifBtn"),
+          notifNote: $("#notifNote"),
+        };
         $("#version").textContent = `версия ${VERSION}`;
 
         function render() {
@@ -735,13 +782,17 @@
           let eta = "";
           let err = false;
           let done = false;
+          let nowVal = null;
 
           if (rate.m <= 0) {
             eta = "доход должен быть больше 0";
             err = true;
           } else {
-            const t = div(target, norm(rate.m * boost, rate.e));
+            const eff = norm(rate.m * boost, rate.e);
+            const t = div(target, eff);
             const total = toNum(t);
+            // Сколько должно быть сейчас: доход × время с последнего изменения
+            nowVal = norm(eff.m * Math.max(0, (Date.now() - s.startedAt) / 1000), eff.e);
             if (total > HUGE) {
               big = fmtYears(t);
             } else {
@@ -762,6 +813,23 @@
           el.big.classList.toggle("done", done);
           el.eta.textContent = eta;
           el.eta.classList.toggle("err", err);
+          renderNow(nowVal, target);
+        }
+
+        function renderNow(v, target) {
+          el.now.textContent = "";
+          if (!v) return;
+          const parts = ["сейчас ≈ "];
+          if (v.m === 0) {
+            parts.push(Object.assign(document.createElement("b"), { textContent: "0" }));
+          } else {
+            parts.push(Object.assign(document.createElement("b"), { textContent: v.m.toFixed(3) }));
+            parts.push(" ×10");
+            parts.push(Object.assign(document.createElement("sup"), { textContent: String(v.e) }));
+          }
+          const pct = target.m > 0 ? toNum(div(v, target)) * 100 : 0;
+          if (pct < 100) parts.push(` · ${Math.floor(pct)}%`);
+          el.now.append(...parts);
         }
 
         /* ---------- Ввод в поля ---------- */
@@ -874,8 +942,123 @@
             changed();
           } else if (d.boost) {
             setBoost(d.boost);
+          } else if (d.notif) {
+            toggleNotify();
           }
         });
+
+        /* ---------- Уведомления ---------- */
+
+        // Без сервера настоящий пуш не отправить, поэтому уведомление показывает
+        // сама страница, пока она открыта (например, в разделённом экране рядом
+        // с игрой). В фоне Chrome замедляет таймеры, а через несколько минут
+        // может заморозить страницу — тогда уведомление не придёт.
+        const NOTIFY_KEY = `${KEY}.notify`;
+        const NOTIFIED_KEY = `${KEY}.notified`;
+        const TAB_NAMES = { evo: "Эво", tech: "Техно", dino: "Дино", cosmo: "Космо", event: "Ивент" };
+        const canNotify = "Notification" in window && "serviceWorker" in navigator;
+        let notifyOn = canNotify && store.get(NOTIFY_KEY) === "1" && Notification.permission === "granted";
+        let swReg = null;
+        let notified = {};
+        try {
+          notified = JSON.parse(store.get(NOTIFIED_KEY)) || {};
+        } catch {
+          notified = {};
+        }
+
+        async function ensureSW() {
+          if (swReg) return swReg;
+          swReg = await navigator.serviceWorker.register("sw.js");
+          return swReg;
+        }
+
+        function renderNotify(note) {
+          el.notifBtn.textContent = notifyOn ? "вкл" : "выкл";
+          el.notifBtn.classList.toggle("on", notifyOn);
+          if (note) el.notifNote.textContent = note;
+        }
+
+        async function toggleNotify() {
+          if (notifyOn) {
+            notifyOn = false;
+            store.set(NOTIFY_KEY, "0");
+            renderNotify("Уведомление, когда отсчёт на любой вкладке дойдёт до нуля");
+            return;
+          }
+          if (!canNotify) {
+            renderNotify("Этот браузер не умеет показывать уведомления");
+            return;
+          }
+          const perm = await Notification.requestPermission();
+          if (perm !== "granted") {
+            renderNotify("Уведомления запрещены — разреши их в настройках сайта в Chrome");
+            return;
+          }
+          try {
+            await ensureSW();
+          } catch {
+            renderNotify("Не удалось включить уведомления");
+            return;
+          }
+          notifyOn = true;
+          store.set(NOTIFY_KEY, "1");
+          markEnded(); // уже закончившиеся отсчёты не присылаем
+          renderNotify("Придут, пока приложение открыто. Свернутое оно может не успеть");
+        }
+
+        // Время окончания отсчёта вкладки или null (ошибка, «дольше 100 лет»)
+        function endOf(id) {
+          const s = tabs[id];
+          const rate = parse(s.rateM, s.rateE);
+          if (rate.m <= 0) return null;
+          const total = toNum(div(parse(s.targetM, s.targetE), norm(rate.m * boost, rate.e)));
+          if (!(total > 0) || total > HUGE) return null;
+          return Math.round(s.startedAt + total * 1000);
+        }
+
+        function markEnded() {
+          const now = Date.now();
+          for (const id of TAB_IDS) {
+            const end = endOf(id);
+            if (end !== null && end <= now) notified[id] = end;
+          }
+          store.set(NOTIFIED_KEY, JSON.stringify(notified));
+        }
+
+        function checkNotify() {
+          if (!notifyOn) return;
+          const now = Date.now();
+          for (const id of TAB_IDS) {
+            const end = endOf(id);
+            if (end === null || end > now || notified[id] === end) continue;
+            notified[id] = end;
+            store.set(NOTIFIED_KEY, JSON.stringify(notified));
+            // Если заметили слишком поздно (страница спала) — не шлём
+            if (now - end > 2 * 60 * 1000) continue;
+            ensureSW()
+              .then((reg) =>
+                reg.showNotification(`${TAB_NAMES[id]} — готово`, {
+                  body: "Цель накоплена",
+                  icon: "icons/icon-192.png",
+                  tag: `cts-${id}`,
+                  renotify: true,
+                  vibrate: [200, 100, 200],
+                  data: { tab: id },
+                })
+              )
+              .catch(() => {});
+          }
+        }
+
+        // Тап по уведомлению открывает нужную вкладку (sw.js присылает её id)
+        if (canNotify) {
+          navigator.serviceWorker.addEventListener("message", (e) => {
+            if (e.data && TAB_IDS.includes(e.data.tab)) setTab(e.data.tab);
+          });
+          if (notifyOn) ensureSW().catch(() => {});
+        }
+        markEnded();
+        renderNotify();
 
         /* ---------- Автообновление ---------- */
 
@@ -906,16 +1089,10 @@
         function tick() {
           clearTimeout(tickTimer);
           renderResult();
-          const left = (cur().startedAt + currentTotal() * 1000 - Date.now()) % 1000;
+          checkNotify();
+          const end = endOf(active);
+          const left = end === null ? 0 : (end - Date.now()) % 1000;
           tickTimer = setTimeout(tick, (left > 0 ? left : 1000) + 15);
-        }
-
-        function currentTotal() {
-          const s = cur();
-          const rate = parse(s.rateM, s.rateE);
-          if (rate.m <= 0) return 0;
-          const total = toNum(div(parse(s.targetM, s.targetE), norm(rate.m * boost, rate.e)));
-          return Number.isFinite(total) && total <= HUGE ? total : 0;
         }
 
         setInterval(checkUpdate, 24 * 60 * 60 * 1000);
