@@ -41,6 +41,7 @@
       [data-tab="dino"] { --tc: #f2a54a; }
       [data-tab="cosmo"] { --tc: #a78bfa; }
       [data-tab="event"] { --tc: #f25f6b; }
+      [data-tab="cfg"] { --tc: #8b929c; }
       body[data-tab] { --acc: var(--tc); }
 
       *,
@@ -58,6 +59,8 @@
       }
 
       body {
+        /* Отступ сверху: до вкладок удобнее дотягиваться */
+        padding-top: max(10px, env(safe-area-inset-top));
         font: 14px/1.2 var(--sans);
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
@@ -89,14 +92,19 @@
         max-width: 760px;
         margin: 0 auto;
         border: 1px solid var(--line);
-        border-top: 0;
+      }
+
+      /* Экран настроек и калькулятор показываются по очереди */
+      body[data-tab="cfg"] .calc,
+      body:not([data-tab="cfg"]) .cfgview {
+        display: none;
       }
 
       /* ---------- Вкладки ---------- */
 
       .tabs {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(48px, auto);
         background: var(--panel);
         border-bottom: 1px solid var(--line);
       }
@@ -155,6 +163,41 @@
 
       .tab.on::after {
         background: var(--tc);
+      }
+
+      /* Вкладка настроек: шестерёнка и текущий буст, если он включён */
+      .tab.cfg {
+        gap: 5px;
+        padding: 0 10px;
+      }
+
+      .tab.cfg::before {
+        display: none;
+      }
+
+      .tab.cfg svg {
+        flex: 0 0 16px;
+        width: 16px;
+        height: 16px;
+      }
+
+      .tab.cfg .bx {
+        font: 600 11px var(--mono);
+        letter-spacing: 0;
+        color: var(--acc);
+      }
+
+      .tab.cfg .bx:empty {
+        display: none;
+      }
+
+      .note {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 22px;
+        font: 11px var(--mono);
+        color: var(--dim);
       }
 
       /* ---------- Поля ---------- */
@@ -386,13 +429,31 @@
         <button class="tab" type="button" role="tab" data-tab="dino">Дино</button>
         <button class="tab" type="button" role="tab" data-tab="cosmo">Космо</button>
         <button class="tab" type="button" role="tab" data-tab="event">Ивент</button>
+        <button class="tab cfg" type="button" role="tab" data-tab="cfg" aria-label="Настройки">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <defs>
+              <mask id="gearHole">
+                <rect width="16" height="16" fill="#fff" />
+                <rect x="6.2" y="6.2" width="3.6" height="3.6" fill="#000" />
+              </mask>
+            </defs>
+            <g fill="currentColor" mask="url(#gearHole)">
+              <polygon points="13.08,10.1 10.1,13.08 5.9,13.08 2.92,10.1 2.92,5.9 5.9,2.92 10.1,2.92 13.08,5.9" />
+              <rect x="6.7" y="1" width="2.6" height="14" />
+              <rect x="6.7" y="1" width="2.6" height="14" transform="rotate(45 8 8)" />
+              <rect x="6.7" y="1" width="2.6" height="14" transform="rotate(90 8 8)" />
+              <rect x="6.7" y="1" width="2.6" height="14" transform="rotate(135 8 8)" />
+            </g>
+          </svg>
+          <span class="bx" id="boostTab"></span>
+        </button>
       </nav>
 
       <!--
         Поля — не <input>, а contenteditable: Chrome не показывает для них панель
         автозаполнения, а inputmode всё равно открывает цифровую клавиатуру.
       -->
-      <main class="fields">
+      <main class="fields calc">
         <div class="row">
           <div class="lbl">Доход<small>/с</small></div>
           <span class="fld m" id="rateM" contenteditable="plaintext-only" inputmode="decimal" enterkeyhint="next" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Доход в секунду, число"></span>
@@ -414,16 +475,20 @@
           <button class="st" type="button" data-step="targetE" data-d="1">+1</button>
           <button class="st ten" type="button" data-step="targetE" data-d="10">+10</button>
         </div>
+      </main>
 
+      <section class="fields cfgview">
         <div class="row boost">
           <div class="lbl">Буст</div>
           <button class="st" type="button" data-boost="down" aria-label="Уменьшить буст">÷2</button>
           <span class="bv" id="boost">×1</span>
           <button class="st" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
         </div>
-      </main>
+        <div class="note">Множитель дохода для всех вкладок</div>
+        <div class="note" id="version"></div>
+      </section>
 
-      <section class="result" aria-live="off">
+      <section class="result calc" aria-live="off">
         <span class="big" id="big">—</span>
         <span class="eta" id="eta"></span>
       </section>
@@ -435,7 +500,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2026-12-28.4";
+        const VERSION = "2026-12-28.5";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -468,7 +533,8 @@
 
         /* ---------- Состояние ---------- */
 
-        const defaults = () => ({ rateM: "1", rateE: "0", targetM: "1", targetE: "0", boost: 1, startedAt: Date.now() });
+        const defaults = () => ({ rateM: "1", rateE: "0", targetM: "1", targetE: "0", startedAt: Date.now() });
+        const validBoost = (b) => Number.isInteger(b) && b >= 1 && b <= MAX_BOOST;
 
         function sanitize(o) {
           const s = defaults();
@@ -478,8 +544,9 @@
             const k = kind(f);
             if (typeof v === "string" && v !== "" && v.length <= MAX_LEN[k] && RE[k].test(v)) s[f] = v;
           }
-          if (Number.isInteger(o.boost) && o.boost >= 1 && o.boost <= MAX_BOOST) s.boost = o.boost;
-          if (typeof o.startedAt === "number" && o.startedAt > 0 && o.startedAt <= Date.now()) s.startedAt = o.startedAt;
+          // Небольшой запас в будущее: если часы телефона чуть отвели назад,
+          // отсчёт не сбрасывается
+          if (typeof o.startedAt === "number" && o.startedAt > 0 && o.startedAt <= Date.now() + 864e5) s.startedAt = o.startedAt;
           return s;
         }
 
@@ -501,9 +568,9 @@
               rateE: o.rateExponent,
               targetM: o.targetMantissa,
               targetE: o.targetExponent,
-              boost: o.rateMultiplier,
             });
             store.set(`${KEY}.tab.${id}`, JSON.stringify(s));
+            if (validBoost(o.rateMultiplier) && !store.get(`${KEY}.boost`)) store.set(`${KEY}.boost`, String(o.rateMultiplier));
           }
           const tabMap = { main: "evo", valley: "dino", space: "cosmo", event: "event" };
           const oldTab = tabMap[store.get(`${OLD_KEY}.activeTab`)];
@@ -513,7 +580,11 @@
 
         migrate();
 
+        let active = TAB_IDS.includes(store.get(`${KEY}.active`)) ? store.get(`${KEY}.active`) : "evo";
+        let showCfg = false; // открыта вкладка настроек (шестерёнка)
+
         const tabs = {};
+        const legacyBoost = {}; // раньше буст хранился в каждой вкладке
         for (const id of TAB_IDS) {
           let o = null;
           try {
@@ -522,11 +593,17 @@
             o = null;
           }
           tabs[id] = sanitize(o);
+          if (o && validBoost(o.boost)) legacyBoost[id] = o.boost;
         }
 
-        let active = TAB_IDS.includes(store.get(`${KEY}.active`)) ? store.get(`${KEY}.active`) : "evo";
+        // Буст общий для всех вкладок
+        let boost = parseInt(store.get(`${KEY}.boost`), 10);
+        if (!validBoost(boost)) {
+          boost = legacyBoost[active] || 1;
+          store.set(`${KEY}.boost`, String(boost));
+        }
         const cur = () => tabs[active];
-        const save = () => store.set(`${KEY}.tab.${active}`, JSON.stringify(cur()));
+        const save = (id = active) => store.set(`${KEY}.tab.${id}`, JSON.stringify(tabs[id]));
 
         // Любое изменение чисел или буста — отсчёт начинается заново
         function changed() {
@@ -623,22 +700,25 @@
         const $ = (s) => document.querySelector(s);
         const flds = Object.fromEntries(FIELDS.map((f) => [f, document.getElementById(f)]));
         const tabBtns = Array.from(document.querySelectorAll(".tab"));
-        const el = { big: $("#big"), eta: $("#eta"), boost: $("#boost") };
+        const el = { big: $("#big"), eta: $("#eta"), boost: $("#boost"), boostTab: $("#boostTab") };
+        $("#version").textContent = `версия ${VERSION}`;
 
         function render() {
           const s = cur();
-          document.body.dataset.tab = active;
+          const shown = showCfg ? "cfg" : active;
+          document.body.dataset.tab = shown;
           for (const b of tabBtns) {
-            const on = b.dataset.tab === active;
+            const on = b.dataset.tab === shown;
             b.classList.toggle("on", on);
             b.setAttribute("aria-selected", String(on));
           }
           for (const f of FIELDS) {
             if (document.activeElement !== flds[f]) flds[f].textContent = s[f];
           }
-          el.boost.textContent = `×${s.boost}`;
-          el.boost.classList.toggle("up", s.boost > 1);
-          renderResult();
+          el.boost.textContent = `×${boost}`;
+          el.boost.classList.toggle("up", boost > 1);
+          el.boostTab.textContent = boost > 1 ? `×${boost}` : "";
+          tick();
         }
 
         function renderResult() {
@@ -654,7 +734,7 @@
             eta = "доход должен быть больше 0";
             err = true;
           } else {
-            const t = div(target, norm(rate.m * s.boost, rate.e));
+            const t = div(target, norm(rate.m * boost, rate.e));
             const total = toNum(t);
             if (total > HUGE) {
               big = fmtYears(t);
@@ -751,10 +831,28 @@
         /* ---------- Кнопки ---------- */
 
         function setTab(id) {
-          if (!TAB_IDS.includes(id) || id === active) return;
           if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          active = id;
-          store.set(`${KEY}.active`, active);
+          if (id === "cfg") {
+            showCfg = true;
+          } else if (TAB_IDS.includes(id)) {
+            showCfg = false;
+            active = id;
+            store.set(`${KEY}.active`, active);
+          }
+          render();
+        }
+
+        // Буст меняет время на всех вкладках — отсчёт везде начинается заново
+        function setBoost(dir) {
+          const next = dir === "up" ? Math.min(MAX_BOOST, boost * 2) : Math.max(1, Math.floor(boost / 2));
+          if (next === boost) return;
+          boost = next;
+          store.set(`${KEY}.boost`, String(boost));
+          const now = Date.now();
+          for (const id of TAB_IDS) {
+            tabs[id].startedAt = now;
+            save(id);
+          }
           render();
         }
 
@@ -769,10 +867,7 @@
             s[d.step] = String(Math.min(9999, Math.max(0, (parseInt(s[d.step], 10) || 0) + Number(d.d))));
             changed();
           } else if (d.boost) {
-            const next = d.boost === "up" ? Math.min(MAX_BOOST, s.boost * 2) : Math.max(1, Math.floor(s.boost / 2));
-            if (next === s.boost) return;
-            s.boost = next;
-            changed();
+            setBoost(d.boost);
           }
         });
 
@@ -796,12 +891,32 @@
           }
         }
 
-        setInterval(renderResult, 1000);
-        setInterval(checkUpdate, 30 * 60 * 1000);
+        /* ---------- Тики отсчёта ---------- */
+
+        // Оставшееся время каждый раз считается заново от времени окончания,
+        // поэтому погрешность не копится. Следующий тик ставим ровно на момент,
+        // когда сменится показываемая секунда, чтобы цифры не перескакивали.
+        let tickTimer = 0;
+        function tick() {
+          clearTimeout(tickTimer);
+          renderResult();
+          const left = (cur().startedAt + currentTotal() * 1000 - Date.now()) % 1000;
+          tickTimer = setTimeout(tick, (left > 0 ? left : 1000) + 15);
+        }
+
+        function currentTotal() {
+          const s = cur();
+          const rate = parse(s.rateM, s.rateE);
+          if (rate.m <= 0) return 0;
+          const total = toNum(div(parse(s.targetM, s.targetE), norm(rate.m * boost, rate.e)));
+          return Number.isFinite(total) && total <= HUGE ? total : 0;
+        }
+
+        setInterval(checkUpdate, 24 * 60 * 60 * 1000);
         setTimeout(checkUpdate, 3000);
         document.addEventListener("visibilitychange", () => {
           if (document.hidden) return;
-          renderResult();
+          tick();
           checkUpdate();
         });
 
