@@ -1,1028 +1,1129 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Wait Time Calculator</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0e11" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>CtS · Калькулятор ожидания</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
     <style>
       :root {
-        --bg: #0b1220;
-        --panel: rgba(255, 255, 255, 0.06);
-        --panel2: rgba(255, 255, 255, 0.08);
-        --text: rgba(255, 255, 255, 0.92);
-        --muted: rgba(255, 255, 255, 0.7);
-        --muted2: rgba(255, 255, 255, 0.55);
-        --border: rgba(255, 255, 255, 0.12);
-        --accent: #78a6ff;
-        --danger: #ff6a7a;
-        --shadow: rgba(0, 0, 0, 0.35);
+        --bg: #0c0e11;
+        --panel: #121519;
+        --field: #08090b;
+        --line: #22262c;
+        --line2: #343a43;
+        --text: #e7e9ec;
+        --muted: #8b929c;
+        --dim: #5a616b;
+        --danger: #ff5d5d;
+        --acc: #3ddc97;
+        --press: #1c2026;
+        --gut: 12px;
+        --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
       }
 
-      * {
+      /* Цвет каждой вкладки */
+      [data-tab="evo"] { --tc: #3ddc97; }
+      [data-tab="tech"] { --tc: #45c4f0; }
+      [data-tab="dino"] { --tc: #f2a54a; }
+      [data-tab="cosmo"] { --tc: #a78bfa; }
+      [data-tab="event"] { --tc: #f25f6b; }
+      body[data-tab] { --acc: var(--tc); }
+
+      *,
+      *::before,
+      *::after {
         box-sizing: border-box;
+        border-radius: 0;
       }
 
       html,
       body {
+        margin: 0;
         height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        overscroll-behavior: none;
       }
 
       body {
+        font: 14px/1.2 var(--sans);
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
         margin: 0;
-        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica,
-          Arial, "Apple Color Emoji", "Segoe UI Emoji";
-        color: var(--text);
-        background: radial-gradient(1200px 600px at 20% 10%, rgba(120, 166, 255, 0.25), transparent 55%),
-          radial-gradient(1000px 600px at 80% 30%, rgba(116, 255, 208, 0.12), transparent 60%),
-          var(--bg);
+        padding: 0;
+        cursor: pointer;
+        touch-action: manipulation;
       }
 
-      .wrap {
-        max-width: 710px;
-        padding: 0 14px;
+      button:focus {
+        outline: none;
       }
 
-      .header {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 12px 0;
+      button:focus-visible {
+        outline: 1px solid var(--acc);
+        outline-offset: -1px;
       }
 
-      .title {
-        font-size: 16px;
-        letter-spacing: 0.2px;
-        margin: 0;
+      /* ---------- Каркас ---------- */
+
+      .app {
+        display: grid;
+        height: 100vh;
+        height: 100dvh;
+        max-width: 1040px;
+        margin: 0 auto;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        grid-template-areas: "tabs" "fields" "result" "pad";
+        border-left: 1px solid var(--line);
+        border-right: 1px solid var(--line);
       }
 
-      .card {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.05));
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        box-shadow: 0 10px 28px var(--shadow);
-        overflow: hidden;
-      }
+      /* ---------- Вкладки ---------- */
 
       .tabs {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 12px;
-        border-bottom: 1px solid var(--border);
-        background: rgba(0, 0, 0, 0.1);
-        overflow-x: auto;
+        grid-area: tabs;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
       }
 
       .tab {
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.06);
-        color: rgba(255, 255, 255, 0.78);
-        cursor: pointer;
-        font-size: 13px;
-        padding: 6px 12px;
-        border-radius: 999px;
-        line-height: 1;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        padding: 7px 10px 7px;
+        text-align: left;
+        border-right: 1px solid var(--line);
+      }
+
+      .tab:last-child {
+        border-right: 0;
+      }
+
+      .tab::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        background: transparent;
+      }
+
+      .tab .n {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
         white-space: nowrap;
-        transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+        overflow: hidden;
       }
 
-      .tab:hover {
-        background: var(--panel2);
+      .tab .n::before {
+        content: "";
+        flex: 0 0 6px;
+        height: 6px;
+        background: var(--tc);
+        opacity: 0.55;
+      }
+
+      .tab .t {
+        font: 11px var(--mono);
+        color: var(--dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tab:active {
+        background: var(--press);
+      }
+
+      .tab.on {
+        background: var(--bg);
+      }
+
+      .tab.on .n {
         color: var(--text);
       }
 
-      .tab.active {
-        color: var(--text);
-        border-color: rgba(120, 166, 255, 0.75);
-        background: rgba(120, 166, 255, 0.18);
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
-        transform: translateY(-1px);
+      .tab.on .n::before {
+        opacity: 1;
       }
 
-      .content {
-        padding: 6px 12px;
+      .tab.on::after {
+        background: var(--tc);
+      }
+
+      .tab.done .t {
+        color: var(--tc);
+      }
+
+      /* ---------- Поля ---------- */
+
+      .fields {
+        grid-area: fields;
         display: grid;
-        gap: 8px;
+        grid-auto-rows: minmax(34px, 44px);
+        align-content: center;
+        gap: 6px;
+        padding: 10px var(--gut);
+        min-height: 0;
+        min-width: 0;
       }
 
       .row {
-        display: grid;
-        grid-template-columns: 80px 1fr;
-        gap: 8px;
-        align-items: center;
+        display: flex;
+        align-items: stretch;
+        gap: 4px;
+        min-width: 0;
       }
 
-      @media (max-width: 900px) {
-        .row {
-          grid-template-columns: 80px 1fr;
+      .lbl {
+        flex: 0 0 64px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        overflow: hidden;
+      }
+
+      .lbl small {
+        font: 10px var(--sans);
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--dim);
+        white-space: nowrap;
+      }
+
+      .fld {
+        flex: 0 0 104px;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        padding: 0 8px;
+        overflow: hidden;
+        background: var(--field);
+        border: 1px solid var(--line2);
+        font: 500 16px var(--mono);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .fld.e {
+        flex-basis: 58px;
+        justify-content: center;
+        padding: 0 4px;
+      }
+
+      .fld .v:empty::before {
+        content: "0";
+        color: var(--dim);
+      }
+
+      .fld.on {
+        border-color: var(--acc);
+        box-shadow: inset 0 0 0 1px var(--acc);
+      }
+
+      .fld.on.fresh .v {
+        background: color-mix(in srgb, var(--acc) 32%, transparent);
+      }
+
+      .fld.on:not(.fresh)::after {
+        content: "";
+        flex: 0 0 2px;
+        align-self: stretch;
+        margin: 8px 0 8px 1px;
+        background: var(--acc);
+        animation: blink 1s steps(1) infinite;
+      }
+
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+
+      .x {
+        display: flex;
+        align-items: center;
+        padding: 0 3px;
+        font: 12px var(--mono);
+        color: var(--dim);
+      }
+
+      .x sup {
+        font-size: 9px;
+        margin-top: -6px;
+      }
+
+      .st {
+        flex: 0 0 34px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--line);
+        font: 12px var(--mono);
+        color: var(--muted);
+      }
+
+      .st.wide {
+        flex-basis: 46px;
+        font-size: 13px;
+      }
+
+      .st:active,
+      .k:active {
+        background: var(--press);
+        color: var(--text);
+      }
+
+      .bv {
+        flex: 0 0 64px;
+        display: grid;
+        place-items: center;
+        background: var(--field);
+        border: 1px solid var(--line2);
+        font: 500 15px var(--mono);
+      }
+
+      .bv.up {
+        color: var(--acc);
+        border-color: color-mix(in srgb, var(--acc) 50%, var(--line2));
+      }
+
+      .hint {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        padding-left: 8px;
+        font: 11px var(--mono);
+        color: var(--dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* ---------- Результат ---------- */
+
+      .result {
+        grid-area: result;
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+        padding: 9px var(--gut) 11px;
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+      }
+
+      .bar {
+        position: absolute;
+        left: 0;
+        top: -1px;
+        height: 2px;
+        width: 0;
+        background: var(--acc);
+        transition: width 0.4s linear;
+      }
+
+      .rl {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .cap {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+
+      .big {
+        font: 600 24px/1.1 var(--mono);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .big.done {
+        color: var(--acc);
+      }
+
+      .meta {
+        flex: 0 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        font: 12px var(--mono);
+        color: var(--muted);
+        text-align: right;
+      }
+
+      .meta span {
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .meta span:empty {
+        display: none;
+      }
+
+      .meta .err {
+        color: var(--danger);
+      }
+
+      /* ---------- Клавиатура ---------- */
+
+      .pad {
+        grid-area: pad;
+        align-self: end;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-rows: repeat(4, clamp(44px, 8.5dvh, 64px));
+        gap: 1px;
+        background: var(--line);
+        border-top: 1px solid var(--line);
+      }
+
+      .k {
+        display: grid;
+        place-items: center;
+        background: var(--panel);
+        font: 500 20px var(--mono);
+        color: var(--text);
+      }
+
+      .k.fn {
+        font-size: 17px;
+        color: var(--muted);
+      }
+
+      .k.nav {
+        font-size: 18px;
+        color: var(--acc);
+      }
+
+      .k.z {
+        grid-column: span 2;
+      }
+
+      /* ---------- Широкий экран: клавиатура справа ---------- */
+
+      @media (min-width: 600px) {
+        .app {
+          height: min(100dvh, 440px);
+          grid-template-columns: minmax(0, 1fr) clamp(210px, 30vw, 300px);
+          grid-template-rows: auto minmax(0, 1fr) auto;
+          grid-template-areas:
+            "tabs tabs"
+            "fields pad"
+            "result pad";
+          border-bottom: 1px solid var(--line);
         }
 
-        .label {
-          font-size: 12px;
+        .pad {
+          align-self: stretch;
+          grid-template-rows: repeat(4, minmax(0, 1fr));
+          border-top: 0;
+          border-left: 1px solid var(--line);
         }
+      }
 
-        .content {
-          padding: 6px 10px;
-          gap: 7px;
-        }
-
-        .tabs {
-          padding: 6px 10px;
-        }
-
+      /* Низкое окно (например, верхняя половина в режиме разделения экрана) */
+      @media (min-width: 600px) and (max-height: 380px) {
         .tab {
-          font-size: 12px;
-          padding: 6px 10px;
+          padding: 5px 10px;
+          gap: 2px;
         }
 
-        .sci {
-          flex-wrap: nowrap;
-          white-space: nowrap;
-          overflow-x: auto;
-          overflow-y: hidden;
-          -webkit-overflow-scrolling: touch;
+        .fields {
+          grid-auto-rows: minmax(28px, 40px);
+          gap: 4px;
+          padding: 6px var(--gut);
         }
 
-        .sci::-webkit-scrollbar {
-          height: 0px;
+        .result {
+          padding: 6px var(--gut) 7px;
+        }
+
+        .big {
+          font-size: 20px;
+        }
+
+        .k {
+          font-size: 18px;
+        }
+      }
+
+      @media (min-width: 600px) and (max-height: 280px) {
+        .cap {
+          display: none;
+        }
+
+        .lbl small {
+          display: none;
+        }
+
+        .fields {
+          grid-auto-rows: minmax(26px, 34px);
+          gap: 3px;
+          padding: 4px var(--gut);
+        }
+      }
+
+      /* ---------- Узкий экран ---------- */
+
+      /* Кнопки ±10 и подсказки зависят от ширины колонки с полями */
+      .fields {
+        container-type: inline-size;
+      }
+
+      @container (max-width: 450px) {
+        .st.ten,
+        .row:not(.boost) .hint {
+          display: none;
+        }
+
+        .fld.m {
+          flex: 1 1 auto;
         }
       }
 
       @media (max-width: 520px) {
-        .content {
-          padding: 6px 8px;
-          gap: 7px;
+        :root {
+          --gut: 8px;
         }
 
-        .row {
-          grid-template-columns: 96px 1fr;
-          gap: 5px;
-          align-items: center;
+        .result {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 6px;
         }
 
-        .label {
-          font-size: 12px;
-        }
-
-        .sci {
-          flex-wrap: nowrap;
-          gap: 5px;
-          white-space: nowrap;
-          overflow-x: auto;
-          overflow-y: hidden;
-          -webkit-overflow-scrolling: touch;
-        }
-
-        .sci::-webkit-scrollbar {
-          height: 0;
-        }
-
-        .sci::-webkit-scrollbar {
-          height: 0;
-        }
-
-        .stepGroup {
-          padding: 0;
-          gap: 4px;
-          border-radius: 10px;
-        }
-
-        .stepBtn {
-          width: 26px;
-          height: 26px;
-          border-radius: 8px;
-          font-size: 14px;
-        }
-
-        .inp {
-          width: 78px;
-          flex: 0 0 78px;
-          padding: 6px 8px;
-          font-size: 13px;
-        }
-
-        .inpExp {
-          width: 62px;
-          flex: 0 0 62px;
-        }
-
-        .times {
-          font-size: 12px;
-        }
-
-        .mult {
-          justify-content: space-between;
-          width: 100%;
-        }
-      }
-
-      @media (max-width: 420px) {
-        .title {
-          font-size: 15px;
-        }
-
-        .label {
-          font-size: 12px;
-        }
-
-        .metaRow {
-          grid-template-columns: 1fr;
-          gap: 8px;
-        }
-
-        .mult {
-          justify-content: space-between;
+        .meta {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: baseline;
+          gap: 2px 12px;
+          text-align: left;
         }
 
         .tab {
-          font-size: 12px;
-          padding: 6px 10px;
+          padding: 7px 6px;
+        }
+
+        .tab .n {
+          gap: 4px;
+          letter-spacing: 0.02em;
+        }
+
+        .lbl {
+          flex-basis: 58px;
         }
       }
 
-      .label {
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .sci {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        min-width: 0;
-        white-space: nowrap;
-        overflow-x: auto;
-        overflow-y: hidden;
-        -webkit-overflow-scrolling: touch;
-      }
-
-      .expRow {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        min-width: max-content;
-      }
-
-      .sci::-webkit-scrollbar {
-        height: 6px;
-      }
-
-      .sci::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.18);
-        border-radius: 999px;
-      }
-
-      .times {
-        color: var(--muted2);
-        font-size: 13px;
-        white-space: nowrap;
-        user-select: none;
-        flex: 0 0 auto;
-      }
-
-      .control {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: nowrap;
-        min-width: max-content;
-      }
-
-      .stepGroup {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 0;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        flex: 0 0 auto;
-      }
-
-      .stepBtn {
-        width: 30px;
-        height: 25px;
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        background: rgba(0, 0, 0, 0.28);
-        font-size: 16px;
-        line-height: 1;
-        box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.08) inset,
-          0 0 0 1px rgba(0, 0, 0, 0.25);
-      }
-
-      .btn {
-        background: transparent;
-        color: var(--text);
-        cursor: pointer;
-        font-size: 16px;
-        display: grid;
-        place-items: center;
-      }
-
-      .btn:hover {
-        background: var(--panel2);
-      }
-
-      .stepBtn:hover {
-        background: rgba(255, 255, 255, 0.10);
-        border-color: rgba(255, 255, 255, 0.38);
-      }
-
-      .stepBtn:active {
-        transform: translateY(1px);
-      }
-
-      .inp {
-        width: 88px;
-        flex: 0 0 83px;
-        border: 1px solid var(--border);
-        outline: none;
-        padding: 6px 10px;
-        background: var(--panel);
-        color: var(--text);
-        font-size: 14px;
-        min-width: 0;
-        font-variant-numeric: tabular-nums;
-        border-radius: 10px;
-      }
-
-      .inpExp {
-        width: 68px;
-        flex: 0 0 63px;
-      }
-
-      .inp::placeholder {
-        color: rgba(255, 255, 255, 0.35);
-      }
-
-      .metaRow {
-        display: grid;
-        grid-template-columns: 1fr;
-        align-items: start;
-        gap: 12px;
-      }
-
-      .mult {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--muted);
-        font-size: 12px;
-        justify-content: flex-start;
-      }
-
-      .multLabel {
-        color: var(--muted2);
-      }
-
-      .multValue {
-        min-width: 32px;
-        text-align: center;
-        color: var(--text);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .mult .btn {
-        height: 22px;
-        padding: 0 10px;
-        border-radius: 999px;
-        border: 1px solid var(--border);
-        background: rgba(0, 0, 0, 0.14);
-        font-size: 12px;
-      }
-
-      .mult .btn:hover {
-        background: rgba(255, 255, 255, 0.08);
-      }
-
-      .check {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        color: var(--muted);
-        font-size: 13px;
-        user-select: none;
-        line-height: 1.1;
-      }
-
-      .check input {
-        width: 16px;
-        height: 16px;
-        accent-color: var(--accent);
-      }
-
-      .result {
-        border-top: 1px solid var(--border);
-        padding: 6px 10px;
-        display: grid;
-        background: rgba(0, 0, 0, 0.1);
-      }
-
-      .status {
-        font-size: 12px;
-        color: var(--muted2);
-        margin: 0;
-      }
-
-      .status:empty {
-        display: none;
-      }
-
-      .value {
-        font-size: 18px;
-        font-variant-numeric: tabular-nums;
-        margin: 0;
-      }
-
-      .valueSmall {
-        margin: 0;
-        color: var(--muted);
-        font-size: 13px;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .error {
-        color: var(--danger);
-      }
-
-      .hint {
-        color: var(--muted2);
-        font-size: 12px;
-      }
-
-      a {
-        color: var(--accent);
-        text-decoration: none;
-      }
-
-      a:hover {
-        text-decoration: underline;
+      @media (max-width: 360px) {
+        .tab .n::before {
+          display: none;
+        }
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <div class="header">
-        <h1 class="title">Wait Time Calculator</h1>
-      </div>
+    <div class="app">
+      <nav class="tabs" role="tablist" aria-label="Симуляции">
+        <button class="tab" type="button" role="tab" data-tab="evo"><span class="n">Эво</span><span class="t"></span></button>
+        <button class="tab" type="button" role="tab" data-tab="tech"><span class="n">Техно</span><span class="t"></span></button>
+        <button class="tab" type="button" role="tab" data-tab="dino"><span class="n">Дино</span><span class="t"></span></button>
+        <button class="tab" type="button" role="tab" data-tab="cosmo"><span class="n">Космо</span><span class="t"></span></button>
+        <button class="tab" type="button" role="tab" data-tab="event"><span class="n">Ивент</span><span class="t"></span></button>
+      </nav>
 
-      <div class="card">
-        <div class="tabs" role="tablist" aria-label="Tabs">
-          <button class="tab" type="button" data-tab="main">Main</button>
-          <button class="tab" type="button" data-tab="valley">Valley</button>
-          <button class="tab" type="button" data-tab="space">Space</button>
-          <button class="tab" type="button" data-tab="event">Event</button>
-        </div>
-        <div class="content">
-          <div class="row">
-            <div class="label">+ / sec</div>
-            <div class="sci">
-              <div class="control">
-                <input
-                  id="rateMantissa"
-                  class="inp"
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value="1"
-                  inputmode="decimal"
-                />
-              </div>
-              <div class="expRow">
-                <div class="times">× 10^</div>
-                <div class="control">
-                  <div class="stepGroup" aria-label="Rate exponent decrease">
-                    <button class="btn stepBtn" type="button" data-step="rateExponent" data-delta="-10">-</button>
-                    <button class="btn stepBtn" type="button" data-step="rateExponent" data-delta="-1">-</button>
-                  </div>
-                  <input
-                    id="rateExponent"
-                    class="inp inpExp"
-                    type="text"
-                    inputmode="numeric"
-                    value="0"
-                    aria-label="Rate exponent"
-                  />
-                  <div class="stepGroup" aria-label="Rate exponent increase">
-                    <button class="btn stepBtn" type="button" data-step="rateExponent" data-delta="1">+</button>
-                    <button class="btn stepBtn" type="button" data-step="rateExponent" data-delta="10">+</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="label">Target</div>
-            <div class="sci">
-              <div class="control">
-                <input
-                  id="targetMantissa"
-                  class="inp"
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value="7.2"
-                  inputmode="decimal"
-                />
-              </div>
-              <div class="expRow">
-                <div class="times">× 10^</div>
-                <div class="control">
-                  <div class="stepGroup" aria-label="Target exponent decrease">
-                    <button class="btn stepBtn" type="button" data-step="targetExponent" data-delta="-10">-</button>
-                    <button class="btn stepBtn" type="button" data-step="targetExponent" data-delta="-1">-</button>
-                  </div>
-                  <input
-                    id="targetExponent"
-                    class="inp inpExp"
-                    type="text"
-                    inputmode="numeric"
-                    value="25"
-                    aria-label="Target exponent"
-                  />
-                  <div class="stepGroup" aria-label="Target exponent increase">
-                    <button class="btn stepBtn" type="button" data-step="targetExponent" data-delta="1">+</button>
-                    <button class="btn stepBtn" type="button" data-step="targetExponent" data-delta="10">+</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="metaRow">
-            <div class="mult" aria-label="Devide time by">
-              <span class="multLabel">Devide time by</span>
-              <button class="btn" type="button" id="rateMulDown">÷2</button>
-              <span id="rateMulValue" class="multValue">×1</span>
-              <button class="btn" type="button" id="rateMulUp">×2</button>
-            </div>
-          </div>
+      <main class="fields">
+        <div class="row">
+          <div class="lbl">Доход<small>в секунду</small></div>
+          <button class="fld m" type="button" data-f="rateM" aria-label="Доход в секунду, мантисса"><span class="v"></span></button>
+          <span class="x">×10<sup>n</sup></span>
+          <button class="st ten" type="button" data-step="rateE" data-d="-10">−10</button>
+          <button class="st" type="button" data-step="rateE" data-d="-1">−1</button>
+          <button class="fld e" type="button" data-f="rateE" aria-label="Доход в секунду, степень"><span class="v"></span></button>
+          <button class="st" type="button" data-step="rateE" data-d="1">+1</button>
+          <button class="st ten" type="button" data-step="rateE" data-d="10">+10</button>
+          <span class="hint" data-hint="rate"></span>
         </div>
 
-        <div class="result">
-          <div class="resultTitle">
-            <p id="status" class="status">Ready</p>
-          </div>
-          <p id="timeHuman" class="value">—</p>
+        <div class="row">
+          <div class="lbl">Цель<small>стоимость</small></div>
+          <button class="fld m" type="button" data-f="targetM" aria-label="Цель, мантисса"><span class="v"></span></button>
+          <span class="x">×10<sup>n</sup></span>
+          <button class="st ten" type="button" data-step="targetE" data-d="-10">−10</button>
+          <button class="st" type="button" data-step="targetE" data-d="-1">−1</button>
+          <button class="fld e" type="button" data-f="targetE" aria-label="Цель, степень"><span class="v"></span></button>
+          <button class="st" type="button" data-step="targetE" data-d="1">+1</button>
+          <button class="st ten" type="button" data-step="targetE" data-d="10">+10</button>
+          <span class="hint" data-hint="target"></span>
         </div>
-      </div>
+
+        <div class="row">
+          <div class="lbl">Есть<small>сейчас</small></div>
+          <button class="fld m" type="button" data-f="haveM" aria-label="Уже накоплено, мантисса"><span class="v"></span></button>
+          <span class="x">×10<sup>n</sup></span>
+          <button class="st ten" type="button" data-step="haveE" data-d="-10">−10</button>
+          <button class="st" type="button" data-step="haveE" data-d="-1">−1</button>
+          <button class="fld e" type="button" data-f="haveE" aria-label="Уже накоплено, степень"><span class="v"></span></button>
+          <button class="st" type="button" data-step="haveE" data-d="1">+1</button>
+          <button class="st ten" type="button" data-step="haveE" data-d="10">+10</button>
+          <span class="hint" data-hint="have"></span>
+        </div>
+
+        <div class="row boost">
+          <div class="lbl">Буст<small>множитель</small></div>
+          <button class="st wide" type="button" data-boost="down" aria-label="Уменьшить буст">÷2</button>
+          <span class="bv" id="boost">×1</span>
+          <button class="st wide" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
+          <span class="hint" id="boostHint"></span>
+        </div>
+      </main>
+
+      <section class="result" aria-live="polite">
+        <div class="bar" id="bar"></div>
+        <div class="rl">
+          <div class="cap" id="cap">Осталось</div>
+          <div class="big" id="big">—</div>
+        </div>
+        <div class="meta"><span id="m1"></span><span id="m2"></span></div>
+      </section>
+
+      <section class="pad" aria-label="Клавиатура">
+        <button class="k" type="button" data-k="7">7</button>
+        <button class="k" type="button" data-k="8">8</button>
+        <button class="k" type="button" data-k="9">9</button>
+        <button class="k fn" type="button" data-k="bs" aria-label="Стереть">⌫</button>
+        <button class="k" type="button" data-k="4">4</button>
+        <button class="k" type="button" data-k="5">5</button>
+        <button class="k" type="button" data-k="6">6</button>
+        <button class="k fn" type="button" data-k="clr" aria-label="Очистить">C</button>
+        <button class="k" type="button" data-k="1">1</button>
+        <button class="k" type="button" data-k="2">2</button>
+        <button class="k" type="button" data-k="3">3</button>
+        <button class="k nav" type="button" data-k="prev" aria-label="Предыдущее поле">←</button>
+        <button class="k z" type="button" data-k="0">0</button>
+        <button class="k" type="button" data-k=".">.</button>
+        <button class="k nav" type="button" data-k="next" aria-label="Следующее поле">→</button>
+      </section>
     </div>
 
     <script>
-      const MAX_ALIGN_DIGITS = 24n;
-      const STORAGE_KEY = "waitTimeCalculator.v2";
-      const TAB_KEY = `${STORAGE_KEY}.activeTab`;
-      const TABS = ["main", "valley", "space", "event"];
-      const STATE_IDS = [
-        "targetMantissa",
-        "targetExponent",
-        "rateMantissa",
-        "rateExponent",
-      ];
-
-      let activeTab = "main";
-      let rateMultiplier = 1;
-
-      function syncRateMultiplierUI() {
-        const el = document.getElementById("rateMulValue");
-        if (el) el.textContent = `×${rateMultiplier}`;
-      }
-
-      function getRateMultiplier() {
-        return rateMultiplier;
-      }
-
-      function getStoredActiveTab() {
-        const t = localStorage.getItem(TAB_KEY);
-        return TABS.includes(t) ? t : "main";
-      }
-
-      function updateTabsUI() {
-        const buttons = document.querySelectorAll(".tab[data-tab]");
-        for (const btn of buttons) {
-          const tab = btn.getAttribute("data-tab");
-          btn.classList.toggle("active", tab === activeTab);
-        }
-      }
-
-      function setActiveTab(nextTab) {
-        activeTab = TABS.includes(nextTab) ? nextTab : "main";
-        localStorage.setItem(TAB_KEY, activeTab);
-        updateTabsUI();
-      }
-
-      function isFiniteNumber(x) {
-        return typeof x === "number" && Number.isFinite(x);
-      }
-
-      function pow10(n) {
-        return 10 ** n;
-      }
-
-      function normalizeSci(s) {
-        let m = s.m;
-        let e = s.e;
-
-        if (!isFiniteNumber(m) || m === 0) {
-          return { m: 0, e: 0n };
-        }
-
-        const sign = m < 0 ? -1 : 1;
-        m = Math.abs(m);
-
-        if (m < 1) {
-          while (m !== 0 && m < 1) {
-            m *= 10;
-            e -= 1n;
-          }
-        } else if (m >= 10) {
-          while (m >= 10) {
-            m /= 10;
-            e += 1n;
-          }
-        }
-
-        return { m: sign * m, e };
-      }
-
-      function parseBigIntStrict(str) {
-        const s = String(str).trim();
-        if (s === "") return null;
-        if (!/^[+-]?\d+$/.test(s)) return null;
-        try {
-          return BigInt(s);
-        } catch {
-          return null;
-        }
-      }
-
-      function loadState(tab) {
-        let parsed = null;
-        try {
-          const raw = localStorage.getItem(`${STORAGE_KEY}.${tab}`);
-          if (raw) parsed = JSON.parse(raw);
-        } catch {
-          parsed = null;
-        }
-
-        for (const id of STATE_IDS) {
-          const el = document.getElementById(id);
-          const v = parsed && typeof parsed[id] === "string" ? parsed[id] : "1";
-          el.value = v;
-        }
-
-        const mul = parsed && typeof parsed.rateMultiplier === "number" ? parsed.rateMultiplier : 1;
-        rateMultiplier = Math.max(1, Math.floor(mul));
-        syncRateMultiplierUI();
-      }
-
-      function saveState(tab) {
-        const state = {};
-        for (const id of STATE_IDS) {
-          const el = document.getElementById(id);
-          state[id] = String(el.value);
-        }
-        state.rateMultiplier = rateMultiplier;
-        try {
-          localStorage.setItem(`${STORAGE_KEY}.${tab}`, JSON.stringify(state));
-        } catch {
-          // ignore
-        }
-      }
-
-      function readSci(prefix) {
-        const mEl = document.getElementById(prefix + "Mantissa");
-        const eEl = document.getElementById(prefix + "Exponent");
-
-        const m = Number(mEl.value);
-        const e = parseBigIntStrict(eEl.value);
-
-        if (!isFiniteNumber(m)) {
-          return { ok: false, error: "Mantissa must be a valid number." };
-        }
-        if (m < 0) {
-          return { ok: false, error: "Mantissa must be greater than or equal to 0." };
-        }
-        if (e === null) {
-          return { ok: false, error: "Exponent must be an integer." };
-        }
-        if (e < 0) {
-          return { ok: false, error: "Exponent must be greater than or equal to 0." };
-        }
-
-        return { ok: true, value: normalizeSci({ m, e }) };
-      }
-
-      function sanitizeInputs() {
-        for (const id of STATE_IDS) {
-          const el = document.getElementById(id);
-          if (!el) continue;
-
-          if (id.endsWith("Exponent")) {
-            const cur = parseBigIntStrict(el.value);
-            if (cur === null) continue;
-            el.value = (cur < 0n ? 0n : cur).toString();
-            continue;
-          }
-
-          const cur = Number(el.value);
-          if (!isFiniteNumber(cur)) continue;
-          if (cur < 0) el.value = "0";
-        }
-      }
-
-      function compareAbs(a, b) {
-        if (a.m === 0 && b.m === 0) return 0;
-        if (a.m === 0) return -1;
-        if (b.m === 0) return 1;
-
-        if (a.e > b.e) return 1;
-        if (a.e < b.e) return -1;
-
-        const am = Math.abs(a.m);
-        const bm = Math.abs(b.m);
-        if (am > bm) return 1;
-        if (am < bm) return -1;
-        return 0;
-      }
-
-      function addSci(a, b) {
-        a = normalizeSci(a);
-        b = normalizeSci(b);
-
-        if (a.m === 0) return b;
-        if (b.m === 0) return a;
-
-        if (a.e === b.e) {
-          return normalizeSci({ m: a.m + b.m, e: a.e });
-        }
-
-        let hi = a;
-        let lo = b;
-        if (hi.e < lo.e) {
-          hi = b;
-          lo = a;
-        }
-
-        const diff = hi.e - lo.e;
-        if (diff > MAX_ALIGN_DIGITS) {
-          return hi;
-        }
-
-        const scale = pow10(Number(-diff));
-        return normalizeSci({ m: hi.m + lo.m * scale, e: hi.e });
-      }
-
-      function subSci(a, b) {
-        return addSci(a, { m: -b.m, e: b.e });
-      }
-
-      function divSci(a, b) {
-        a = normalizeSci(a);
-        b = normalizeSci(b);
-
-        if (b.m === 0) {
-          return { ok: false, error: "Rate must not be zero." };
-        }
-
-        return { ok: true, value: normalizeSci({ m: a.m / b.m, e: a.e - b.e }) };
-      }
-
-      function sciToString(s, significantDigits = 8) {
-        s = normalizeSci(s);
-        if (s.m === 0) return "0 seconds";
-
-        const mStr = Number(s.m).toPrecision(significantDigits);
-        const eStr = s.e.toString();
-        return `${mStr} × 10^${eStr} seconds`;
-      }
-
-      function sciToNumberSecondsIfReasonable(s) {
-        s = normalizeSci(s);
-        if (s.m === 0) return 0;
-
-        if (s.e > 18n || s.e < -6n) return null;
-
-        const n = s.m * pow10(Number(s.e));
-        if (!isFiniteNumber(n)) return null;
-        return n;
-      }
-
-      function mulSci(a, b) {
-        a = normalizeSci(a);
-        b = normalizeSci(b);
-        if (a.m === 0 || b.m === 0) return { m: 0, e: 0n };
-        return normalizeSci({ m: a.m * b.m, e: a.e + b.e });
-      }
-
-      function formatApproxLargeYears(secondsSci) {
-        const secondsPerYear = { m: 3.1536, e: 7n };
-        const yearsRes = divSci(secondsSci, secondsPerYear);
-        if (!yearsRes.ok) return "—";
-
-        const years = normalizeSci(yearsRes.value);
-        if (years.m === 0) return "0 seconds";
-
-        const suffixes = [
-          "",
-          "thousand",
-          "million",
-          "billion",
-          "trillion",
-          "quadrillion",
-          "quintillion",
-          "sextillion",
-          "septillion",
-          "octillion",
-          "nonillion",
-          "decillion",
-        ];
-
-        const e = years.e;
-        const groupIndex = e >= 0n ? Number(e / 3n) : 0;
-        const suffix = suffixes[Math.min(groupIndex, suffixes.length - 1)];
-        const groupExp = BigInt(groupIndex) * 3n;
-        const within = Number(e - groupExp);
-        const scaled = years.m * pow10(within);
-
-        const formatted = Number(scaled).toFixed(scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2);
-        const label = suffix ? `${formatted} ${suffix} years` : `${formatted} years`;
-        return `≈ ${label}`;
-      }
-
-      function formatHumanSeconds(seconds) {
-        if (!isFiniteNumber(seconds) || seconds < 0) return "—";
-
-        const units = [
-          { name: "year", s: 365 * 24 * 3600 },
-          { name: "day", s: 24 * 3600 },
-          { name: "hour", s: 3600 },
-          { name: "minute", s: 60 },
-          { name: "second", s: 1 },
-        ];
-
-        if (seconds === 0) return "0 seconds";
-
-        let remaining = seconds;
-        const parts = [];
-        for (const u of units) {
-          if (parts.length >= 3) break;
-          const qty = Math.floor(remaining / u.s);
-          if (qty <= 0) continue;
-          remaining -= qty * u.s;
-          parts.push(`${qty} ${u.name}${qty === 1 ? "" : "s"}`);
-        }
-
-        if (parts.length === 0) {
-          return `${seconds.toFixed(3)} seconds`;
-        }
-
-        return parts.join(" ");
-      }
-
-      function setStatus(text, isError) {
-        const el = document.getElementById("status");
-        el.textContent = text;
-        el.classList.toggle("error", Boolean(isError));
-      }
-
-      function compute() {
-        const targetR = readSci("target");
-        if (!targetR.ok) {
-          setStatus(targetR.error, true);
-          return { ok: false };
-        }
-
-        const rateR = readSci("rate");
-        if (!rateR.ok) {
-          setStatus(rateR.error, true);
-          return { ok: false };
-        }
-
-        const rateMultiplier = getRateMultiplier();
-        const rateEffective = mulSci(rateR.value, { m: rateMultiplier, e: 0n });
-
-        if (rateEffective.m <= 0) {
-          setStatus("Rate must be greater than 0.", true);
-          return { ok: false };
-        }
-
-        const timeDiv = divSci(targetR.value, rateEffective);
-        if (!timeDiv.ok) {
-          setStatus(timeDiv.error, true);
-          return { ok: false };
-        }
-
-        return { ok: true, value: timeDiv.value };
-      }
-
-      function render() {
-        const tHuman = document.getElementById("timeHuman");
-
-        const res = compute();
-        if (!res.ok) {
-          tHuman.textContent = "—";
-          return;
-        }
-
-        setStatus("", false);
-        const n = sciToNumberSecondsIfReasonable(res.value);
-        if (n === null) {
-          tHuman.textContent = formatApproxLargeYears(res.value);
-          return;
-        }
-
-        tHuman.textContent = formatHumanSeconds(n);
-      }
-
-      function bumpValue(id, delta) {
-        const el = document.getElementById(id);
-
-        if (id.endsWith("Exponent")) {
-          const cur = parseBigIntStrict(el.value) ?? 0n;
-          const next = cur + BigInt(delta);
-          el.value = (next < 0n ? 0n : next).toString();
-          saveState(activeTab);
-          render();
-          return;
-        }
-
-        const cur = Number(el.value);
-        const next = (isFiniteNumber(cur) ? cur : 0) + Number(delta);
-        el.value = String(next < 0 ? 0 : next);
-        saveState(activeTab);
-        render();
-      }
-
-      document.addEventListener("click", (e) => {
-        const t = e.target;
-        if (!(t instanceof HTMLElement)) return;
-        if (t.id === "rateMulUp") {
-          rateMultiplier = Math.max(1, rateMultiplier * 2);
-          syncRateMultiplierUI();
-          saveState(activeTab);
-          render();
-          return;
-        }
-        if (t.id === "rateMulDown") {
-          rateMultiplier = Math.max(1, Math.floor(rateMultiplier / 2));
-          syncRateMultiplierUI();
-          saveState(activeTab);
-          render();
-          return;
-        }
-        if (t.matches(".tab[data-tab]")) {
-          const next = t.getAttribute("data-tab");
-          if (!next) return;
-          saveState(activeTab);
-          setActiveTab(next);
-          loadState(activeTab);
-          saveState(activeTab);
-          render();
-          return;
-        }
-        if (!t.matches("button[data-step][data-delta]")) return;
-
-        const step = t.getAttribute("data-step");
-        const delta = t.getAttribute("data-delta");
-        if (!step || !delta) return;
-
-        bumpValue(step, delta);
-      });
-
-      for (const id of [
-        "targetMantissa",
-        "targetExponent",
-        "rateMantissa",
-        "rateExponent",
-      ]) {
-        const el = document.getElementById(id);
-        const handler = () => {
-          sanitizeInputs();
-          saveState(activeTab);
-          render();
+      (() => {
+        "use strict";
+
+        const KEY = "cts.v3";
+        const OLD_KEY = "waitTimeCalculator.v2";
+        const TAB_IDS = ["evo", "tech", "dino", "cosmo", "event"];
+        const TAB_NAMES = { evo: "Эво", tech: "Техно", dino: "Дино", cosmo: "Космо", event: "Ивент" };
+        const FIELDS = ["rateM", "rateE", "targetM", "targetE", "haveM", "haveE"];
+        const MAX_LEN = { M: 9, E: 4 };
+        const RE = { M: /^(\d+(\.\d*)?)?$/, E: /^\d*$/ };
+        const MAX_BOOST = 1024;
+        const YEAR = 31536000;
+        const HUGE = 100 * YEAR; // дольше этого — не считаем обратный отсчёт
+
+        const store = {
+          get(k) {
+            try {
+              return localStorage.getItem(k);
+            } catch {
+              return null;
+            }
+          },
+          set(k, v) {
+            try {
+              localStorage.setItem(k, v);
+            } catch {
+              /* приватный режим и т.п. */
+            }
+          },
         };
-        el.addEventListener("input", handler);
-        el.addEventListener("change", handler);
-      }
 
-      document.addEventListener("pointerdown", (e) => {
-        const target = e.target;
-        if (!(target instanceof HTMLInputElement)) return;
-        if (target.type === "checkbox") return;
-        if (target.disabled || target.readOnly) return;
-        target.value = "";
-      });
+        const kind = (f) => f.slice(-1); // "M" — мантисса, "E" — степень
 
-      setActiveTab(getStoredActiveTab());
-      loadState(activeTab);
-      saveState(activeTab);
-      render();
+        /* ---------- Состояние ---------- */
+
+        function defaults() {
+          return { rateM: "1", rateE: "0", targetM: "", targetE: "0", haveM: "", haveE: "0", boost: 1, startedAt: Date.now() };
+        }
+
+        function sanitize(o) {
+          const s = defaults();
+          if (!o || typeof o !== "object") return s;
+          for (const f of FIELDS) {
+            const v = o[f];
+            const k = kind(f);
+            if (typeof v === "string" && v.length <= MAX_LEN[k] && RE[k].test(v)) s[f] = v;
+          }
+          if (Number.isInteger(o.boost) && o.boost >= 1 && o.boost <= MAX_BOOST) s.boost = o.boost;
+          if (typeof o.startedAt === "number" && o.startedAt > 0 && o.startedAt <= Date.now()) s.startedAt = o.startedAt;
+          return s;
+        }
+
+        // Перенос данных из прошлой версии (Main/Valley/Space/Event)
+        function migrate() {
+          if (store.get(`${KEY}.migrated`)) return;
+          const map = { evo: "main", tech: "main", dino: "valley", cosmo: "space", event: "event" };
+          for (const id of TAB_IDS) {
+            if (store.get(`${KEY}.tab.${id}`)) continue;
+            let o = null;
+            try {
+              o = JSON.parse(store.get(`${OLD_KEY}.${map[id]}`));
+            } catch {
+              o = null;
+            }
+            if (!o) continue;
+            const s = sanitize({
+              rateM: o.rateMantissa,
+              rateE: o.rateExponent,
+              targetM: o.targetMantissa,
+              targetE: o.targetExponent,
+              boost: o.rateMultiplier,
+            });
+            store.set(`${KEY}.tab.${id}`, JSON.stringify(s));
+          }
+          const tabMap = { main: "evo", valley: "dino", space: "cosmo", event: "event" };
+          const oldTab = tabMap[store.get(`${OLD_KEY}.activeTab`)];
+          if (oldTab && !store.get(`${KEY}.active`)) store.set(`${KEY}.active`, oldTab);
+          store.set(`${KEY}.migrated`, "1");
+        }
+
+        migrate();
+
+        const tabs = {};
+        for (const id of TAB_IDS) {
+          let o = null;
+          try {
+            o = JSON.parse(store.get(`${KEY}.tab.${id}`));
+          } catch {
+            o = null;
+          }
+          tabs[id] = sanitize(o);
+        }
+
+        let active = TAB_IDS.includes(store.get(`${KEY}.active`)) ? store.get(`${KEY}.active`) : "evo";
+        let field = FIELDS.includes(store.get(`${KEY}.field`)) ? store.get(`${KEY}.field`) : "rateM";
+        let fresh = true; // первая цифра заменяет значение поля
+
+        const cur = () => tabs[active];
+        const saveTab = (id = active) => store.set(`${KEY}.tab.${id}`, JSON.stringify(tabs[id]));
+
+        /* ---------- Числа вида m × 10^e ---------- */
+
+        function norm(m, e) {
+          if (!Number.isFinite(m) || m === 0) return { m: 0, e: 0 };
+          let k = Math.floor(Math.log10(Math.abs(m)));
+          let mm = m / Math.pow(10, k);
+          if (Math.abs(mm) >= 10) {
+            mm /= 10;
+            k++;
+          } else if (Math.abs(mm) < 1) {
+            mm *= 10;
+            k--;
+          }
+          return { m: mm, e: e + k };
+        }
+
+        const parse = (m, e) => norm(parseFloat(m) || 0, parseInt(e, 10) || 0);
+        const mul = (a, k) => norm(a.m * k, a.e);
+        const div = (a, b) => norm(a.m / b.m, a.e - b.e);
+
+        function sub(a, b) {
+          if (b.m === 0) return a;
+          const top = Math.max(a.e, b.e);
+          return norm(a.m * Math.pow(10, a.e - top) - b.m * Math.pow(10, b.e - top), top);
+        }
+
+        function toNum(s) {
+          if (s.m === 0) return 0;
+          if (s.e > 300) return s.m > 0 ? Infinity : -Infinity;
+          if (s.e < -300) return 0;
+          return s.m * Math.pow(10, s.e);
+        }
+
+        /* ---------- Расчёт ---------- */
+
+        function compute(s) {
+          const rate = mul(parse(s.rateM, s.rateE), s.boost);
+          const target = parse(s.targetM, s.targetE);
+          const have = parse(s.haveM, s.haveE);
+          if (rate.m <= 0) return { err: "укажи доход в секунду" };
+          if (target.m <= 0) return { err: "укажи цель" };
+          const full = toNum(div(target, rate)); // время с нуля, сек
+          const need = sub(target, have);
+          if (need.m <= 0) return { total: 0, full, base: 1 };
+          const t = div(need, rate);
+          return { total: toNum(t), tSci: t, full, base: Math.min(1, toNum(div(have, target))) };
+        }
+
+        const elapsed = (s, now) => Math.max(0, (now - s.startedAt) / 1000);
+
+        /* ---------- Форматирование ---------- */
+
+        const UNITS = [
+          [YEAR, "г", "г"],
+          [86400, "д", "д"],
+          [3600, "ч", "ч"],
+          [60, "мин", "м"],
+          [1, "с", "с"],
+        ];
+
+        function fmtDur(sec, compact) {
+          sec = Math.ceil(sec - 1e-6);
+          if (sec <= 0) return compact ? "0с" : "0 с";
+          const maxParts = compact ? 2 : 3;
+          const parts = [];
+          let rem = sec;
+          let taken = 0;
+          for (const [u, full, short] of UNITS) {
+            const q = Math.floor(rem / u);
+            rem -= q * u;
+            if (taken === 0 && q === 0) continue;
+            taken++;
+            if (q > 0) parts.push(compact ? `${q}${short}` : `${q} ${full}`);
+            if (taken >= maxParts) break;
+          }
+          return parts.join(" ");
+        }
+
+        function plural(n, forms) {
+          const a = n % 10;
+          const b = n % 100;
+          if (a === 1 && b !== 11) return forms[0];
+          if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return forms[1];
+          return forms[2];
+        }
+
+        const short = (x) => String(+x.toPrecision(3));
+
+        function fmtYears(t) {
+          const y = div(t, { m: 3.1536, e: 7 });
+          const n = toNum(y);
+          if (!(n < 1e15)) return `≈ ${y.m.toFixed(1)}×10^${y.e} лет`;
+          for (const [v, w] of [
+            [1e12, "трлн"],
+            [1e9, "млрд"],
+            [1e6, "млн"],
+            [1e3, "тыс."],
+          ]) {
+            if (n >= v) return `≈ ${short(n / v)} ${w} лет`;
+          }
+          const r = Math.round(n);
+          return `≈ ${r} ${plural(r, ["год", "года", "лет"])}`;
+        }
+
+        function fmtEta(ms) {
+          const d = new Date(ms);
+          const now = new Date();
+          const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+          const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+          const dd = Math.round((day(d) - day(now)) / 864e5);
+          if (dd === 0) return `сегодня в ${hm}`;
+          if (dd === 1) return `завтра в ${hm}`;
+          if (dd === 2) return `послезавтра в ${hm}`;
+          const opts = { day: "numeric", month: "short" };
+          if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+          return `${d.toLocaleDateString("ru-RU", opts)} в ${hm}`;
+        }
+
+        // Названия порядков, как в игре: Million, Billion, …, Quattuorvigintillion
+        const SMALL = ["", "Thousand", "Million", "Billion", "Trillion", "Quadrillion", "Quintillion", "Sextillion", "Septillion", "Octillion", "Nonillion"];
+        const UN = ["", "Un", "Duo", "Tre", "Quattuor", "Quin", "Sex", "Septen", "Octo", "Novem"];
+        const TENS = ["", "dec", "vigint", "trigint", "quadragint", "quinquagint", "sexagint", "septuagint", "octogint", "nonagint"];
+
+        function illion(g) {
+          if (g <= 10) return SMALL[g];
+          const n = g - 1;
+          if (n < 100) {
+            const name = UN[n % 10] + TENS[Math.floor(n / 10)] + "illion";
+            return name.charAt(0).toUpperCase() + name.slice(1);
+          }
+          return n === 100 ? "Centillion" : "";
+        }
+
+        function nameHint(m, e) {
+          const v = parse(m, e);
+          if (v.m === 0 || v.e < 3) return "";
+          const g = Math.floor(v.e / 3);
+          const name = illion(g);
+          if (!name) return "";
+          return `${String(+(v.m * Math.pow(10, v.e - g * 3)).toPrecision(4))} ${name}`;
+        }
+
+        /* ---------- Отрисовка ---------- */
+
+        const $ = (s) => document.querySelector(s);
+        const $$ = (s) => Array.from(document.querySelectorAll(s));
+        const tabBtns = $$(".tab");
+        const fldBtns = $$(".fld");
+        const hintEls = $$("[data-hint]");
+        const el = {
+          boost: $("#boost"),
+          boostHint: $("#boostHint"),
+          bar: $("#bar"),
+          cap: $("#cap"),
+          big: $("#big"),
+          m1: $("#m1"),
+          m2: $("#m2"),
+        };
+
+        // Состояние таймера одной вкладки на момент now
+        function status(s, now) {
+          const c = compute(s);
+          if (c.err) return { c, kind: "err" };
+          if (c.total > HUGE) return { c, kind: "huge" };
+          const rem = c.total - elapsed(s, now);
+          const progress = c.full > 0 && Number.isFinite(c.full) ? Math.min(1, c.base + elapsed(s, now) / c.full) : c.base;
+          return { c, kind: rem <= 0 ? "done" : "run", rem, progress };
+        }
+
+        function renderTabs(now) {
+          for (const b of tabBtns) {
+            const id = b.dataset.tab;
+            const st = status(tabs[id], now);
+            let txt = "—";
+            if (st.kind === "huge") txt = "∞";
+            else if (st.kind === "done") txt = "готово";
+            else if (st.kind === "run") txt = fmtDur(st.rem, true);
+            b.classList.toggle("on", id === active);
+            b.classList.toggle("done", st.kind === "done");
+            b.setAttribute("aria-selected", String(id === active));
+            b.querySelector(".t").textContent = txt;
+          }
+        }
+
+        function renderFields() {
+          const s = cur();
+          for (const b of fldBtns) {
+            const f = b.dataset.f;
+            b.querySelector(".v").textContent = s[f];
+            b.classList.toggle("on", f === field);
+            b.classList.toggle("fresh", f === field && fresh);
+          }
+          for (const h of hintEls) {
+            const p = h.dataset.hint;
+            h.textContent = nameHint(s[p + "M"], s[p + "E"]);
+          }
+          el.boost.textContent = `×${s.boost}`;
+          el.boost.classList.toggle("up", s.boost > 1);
+          el.boostHint.textContent = s.boost > 1 ? `время ÷${s.boost}` : "без буста";
+        }
+
+        function renderResult(now) {
+          const s = cur();
+          const st = status(s, now);
+          let cap = "Осталось";
+          let big = "—";
+          let m1 = "";
+          let m2 = "";
+          let done = false;
+          let progress = 0;
+          let title = "";
+
+          if (st.kind === "err") {
+            m1 = st.c.err;
+          } else if (st.kind === "huge") {
+            big = fmtYears(st.c.tSci);
+            m1 = "дольше 100 лет";
+            progress = st.c.base;
+          } else if (st.kind === "done") {
+            cap = "Цель";
+            big = "Готово";
+            done = true;
+            progress = 1;
+            m1 = st.c.total === 0 ? "уже хватает" : `накопилось ${fmtEta(s.startedAt + st.c.total * 1000)}`;
+            title = "✓";
+          } else {
+            big = fmtDur(st.rem);
+            m1 = `готово ${fmtEta(now + st.rem * 1000)}`;
+            if (st.rem < st.c.total - 1) m2 = `из ${fmtDur(st.c.total)}`;
+            progress = st.progress;
+            title = fmtDur(st.rem, true);
+          }
+
+          el.cap.textContent = cap;
+          el.big.textContent = big;
+          el.big.classList.toggle("done", done);
+          el.m1.textContent = m1;
+          el.m1.classList.toggle("err", st.kind === "err");
+          el.m2.textContent = m2;
+          el.bar.style.width = `${Math.max(0, Math.min(1, progress)) * 100}%`;
+          document.title = title ? `${title} · ${TAB_NAMES[active]} · CtS` : "CtS · Калькулятор ожидания";
+        }
+
+        function renderAll() {
+          const now = Date.now();
+          document.body.dataset.tab = active;
+          renderTabs(now);
+          renderFields();
+          renderResult(now);
+        }
+
+        /* ---------- Действия ---------- */
+
+        function changed() {
+          cur().startedAt = Date.now();
+          saveTab();
+          renderAll();
+        }
+
+        function edit(op) {
+          const s = cur();
+          const k = kind(field);
+          let v = s[field];
+
+          if (op === "bs") {
+            v = v.slice(0, -1);
+          } else if (op === "clr") {
+            v = "";
+          } else if (op === ".") {
+            if (k !== "M") return;
+            if (fresh || v === "") v = "0.";
+            else if (!v.includes(".") && v.length < MAX_LEN.M) v += ".";
+            else return;
+          } else {
+            if (fresh || v === "0") v = op;
+            else if (v.length < MAX_LEN[k]) v += op;
+            else return;
+          }
+
+          fresh = false;
+          s[field] = v;
+          changed();
+        }
+
+        function selectField(f) {
+          field = f;
+          fresh = true;
+          store.set(`${KEY}.field`, field);
+          renderFields();
+        }
+
+        function move(d) {
+          const i = FIELDS.indexOf(field);
+          selectField(FIELDS[(i + d + FIELDS.length) % FIELDS.length]);
+        }
+
+        function step(f, d) {
+          const s = cur();
+          const v = Math.min(9999, Math.max(0, (parseInt(s[f], 10) || 0) + d));
+          s[f] = String(v);
+          if (f === field) fresh = true;
+          changed();
+        }
+
+        function setBoost(dir) {
+          const s = cur();
+          const next = dir === "up" ? Math.min(MAX_BOOST, s.boost * 2) : Math.max(1, Math.floor(s.boost / 2));
+          if (next === s.boost) return;
+          s.boost = next;
+          changed();
+        }
+
+        function setTab(id) {
+          if (!TAB_IDS.includes(id)) return;
+          active = id;
+          fresh = true;
+          store.set(`${KEY}.active`, active);
+          renderAll();
+        }
+
+        document.addEventListener("click", (e) => {
+          const b = e.target.closest("button");
+          if (!b) return;
+          const d = b.dataset;
+          if (d.tab) setTab(d.tab);
+          else if (d.f) selectField(d.f);
+          else if (d.step) step(d.step, Number(d.d));
+          else if (d.boost) setBoost(d.boost);
+          else if (d.k === "prev") move(-1);
+          else if (d.k === "next") move(1);
+          else if (d.k) edit(d.k);
+        });
+
+        // Физическая клавиатура (на компьютере)
+        document.addEventListener("keydown", (e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          const k = e.key;
+          if (/^[0-9]$/.test(k)) edit(k);
+          else if (k === "." || k === ",") edit(".");
+          else if (k === "Backspace") edit("bs");
+          else if (k === "Delete" || k === "Escape") edit("clr");
+          else if (k === "Enter" || k === "ArrowRight" || k === "ArrowDown") move(1);
+          else if (k === "ArrowLeft" || k === "ArrowUp") move(-1);
+          else if (k === "e" || k === "E" || k === "^") selectField(field.slice(0, -1) + (kind(field) === "M" ? "E" : "M"));
+          else return;
+          e.preventDefault();
+        });
+
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) renderAll();
+        });
+
+        setInterval(() => {
+          const now = Date.now();
+          renderTabs(now);
+          renderResult(now);
+        }, 1000);
+
+        renderAll();
+      })();
     </script>
   </body>
 </html>
