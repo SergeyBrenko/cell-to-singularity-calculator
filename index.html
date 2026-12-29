@@ -526,9 +526,11 @@
         <div class="note">Множитель дохода для всех вкладок</div>
         <div class="row">
           <div class="lbl">Пуши</div>
-          <button class="st tog" type="button" id="notifBtn" data-notif="1">выкл</button>
+          <button class="st tog" type="button" id="notifBtn" data-notif="toggle">выкл</button>
+          <button class="st tog" type="button" data-notif="test">тест</button>
         </div>
         <div class="note" id="notifNote">Уведомление, когда отсчёт на любой вкладке дойдёт до нуля</div>
+        <div class="note" id="notifState"></div>
         <div class="note" id="version"></div>
       </section>
 
@@ -545,7 +547,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2026-12-28.8";
+        const VERSION = "2026-12-29.1";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -753,6 +755,7 @@
           boostTab: $("#boostTab"),
           notifBtn: $("#notifBtn"),
           notifNote: $("#notifNote"),
+          notifState: $("#notifState"),
         };
         $("#version").textContent = `версия ${VERSION}`;
 
@@ -942,8 +945,10 @@
             changed();
           } else if (d.boost) {
             setBoost(d.boost);
-          } else if (d.notif) {
+          } else if (d.notif === "toggle") {
             toggleNotify();
+          } else if (d.notif === "test") {
+            testNotify();
           }
         });
 
@@ -966,16 +971,81 @@
           notified = {};
         }
 
+        // Регистрируем sw.js и ждём, пока он станет активным: показывать
+        // уведомления может только активный service worker
         async function ensureSW() {
-          if (swReg) return swReg;
-          swReg = await navigator.serviceWorker.register("sw.js");
+          if (swReg && swReg.active) return swReg;
+          await navigator.serviceWorker.register("sw.js");
+          swReg = await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise((_, rej) => setTimeout(() => rej(new Error("service worker не запустился")), 8000)),
+          ]);
           return swReg;
+        }
+
+        const PERM_NAMES = { granted: "разрешены", denied: "запрещены", default: "не спрашивали" };
+
+        async function renderNotifyState() {
+          if (!canNotify) {
+            el.notifState.textContent = "браузер не поддерживает уведомления";
+            return;
+          }
+          let sw = "нет";
+          try {
+            const r = await navigator.serviceWorker.getRegistration();
+            if (r && r.active) sw = "работает";
+            else if (r) sw = "запускается";
+          } catch {
+            sw = "ошибка";
+          }
+          el.notifState.textContent = `разрешение: ${PERM_NAMES[Notification.permission] || Notification.permission} · service worker: ${sw}`;
         }
 
         function renderNotify(note) {
           el.notifBtn.textContent = notifyOn ? "вкл" : "выкл";
           el.notifBtn.classList.toggle("on", notifyOn);
           if (note) el.notifNote.textContent = note;
+          renderNotifyState();
+        }
+
+        const errText = (e) => (e && e.message) || String(e);
+
+        // Показать уведомление; ошибку — показать на вкладке настроек
+        async function notify(title, body, tab) {
+          try {
+            const reg = await ensureSW();
+            await reg.showNotification(title, {
+              body,
+              icon: "icons/icon-192.png",
+              tag: `cts-${tab}`,
+              renotify: true,
+              vibrate: [200, 100, 200],
+              data: { tab },
+            });
+            return true;
+          } catch (e) {
+            renderNotify(`Ошибка уведомления: ${errText(e)}`);
+            return false;
+          }
+        }
+
+        async function askPermission() {
+          if (!canNotify) {
+            renderNotify("Этот браузер не умеет показывать уведомления");
+            return false;
+          }
+          const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+          if (perm !== "granted") {
+            renderNotify("Уведомления запрещены. Разреши их: настройки Android → Приложения → это приложение (или Chrome) → Уведомления");
+            return false;
+          }
+          try {
+            await ensureSW();
+          } catch (e) {
+            renderNotify(`Не удалось запустить service worker: ${errText(e)}`);
+            return false;
+          }
+          return true;
         }
 
         async function toggleNotify() {
@@ -985,25 +1055,20 @@
             renderNotify("Уведомление, когда отсчёт на любой вкладке дойдёт до нуля");
             return;
           }
-          if (!canNotify) {
-            renderNotify("Этот браузер не умеет показывать уведомления");
-            return;
-          }
-          const perm = await Notification.requestPermission();
-          if (perm !== "granted") {
-            renderNotify("Уведомления запрещены — разреши их в настройках сайта в Chrome");
-            return;
-          }
-          try {
-            await ensureSW();
-          } catch {
-            renderNotify("Не удалось включить уведомления");
-            return;
-          }
+          if (!(await askPermission())) return;
           notifyOn = true;
           store.set(NOTIFY_KEY, "1");
           markEnded(); // уже закончившиеся отсчёты не присылаем
-          renderNotify("Придут, пока приложение открыто. Свернутое оно может не успеть");
+          renderNotify("Включены. Придут, пока приложение открыто — свёрнутое может не успеть");
+        }
+
+        // Тест: одно уведомление сразу и одно через 10 секунд — можно успеть
+        // переключиться в игру и проверить, что оно появляется поверх неё
+        async function testNotify() {
+          if (!(await askPermission())) return;
+          if (!(await notify("Тест", "Уведомления работают", "test"))) return;
+          renderNotify("Тест отправлен. Второе уведомление придёт через 10 секунд");
+          setTimeout(() => notify("Тест через 10 секунд", "Уведомления работают и в фоне", "test2"), 10000);
         }
 
         // Время окончания отсчёта вкладки или null (ошибка, «дольше 100 лет»)
@@ -1035,18 +1100,7 @@
             store.set(NOTIFIED_KEY, JSON.stringify(notified));
             // Если заметили слишком поздно (страница спала) — не шлём
             if (now - end > 2 * 60 * 1000) continue;
-            ensureSW()
-              .then((reg) =>
-                reg.showNotification(`${TAB_NAMES[id]} — готово`, {
-                  body: "Цель накоплена",
-                  icon: "icons/icon-192.png",
-                  tag: `cts-${id}`,
-                  renotify: true,
-                  vibrate: [200, 100, 200],
-                  data: { tab: id },
-                })
-              )
-              .catch(() => {});
+            notify(`${TAB_NAMES[id]} — готово`, "Цель накоплена", id);
           }
         }
 
@@ -1055,10 +1109,16 @@
           navigator.serviceWorker.addEventListener("message", (e) => {
             if (e.data && TAB_IDS.includes(e.data.tab)) setTab(e.data.tab);
           });
-          if (notifyOn) ensureSW().catch(() => {});
+          if (notifyOn) ensureSW().catch((e) => renderNotify(`Не удалось запустить service worker: ${errText(e)}`));
         }
         markEnded();
-        renderNotify();
+        // Включали, но в этом окне разрешения нет (например, включали во вкладке
+        // Chrome, а открыто установленное приложение — у него своё разрешение)
+        renderNotify(
+          canNotify && store.get(NOTIFY_KEY) === "1" && !notifyOn
+            ? "Уведомления были включены, но здесь нет разрешения — нажми «вкл» ещё раз"
+            : undefined
+        );
 
         /* ---------- Автообновление ---------- */
 
