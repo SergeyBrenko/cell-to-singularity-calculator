@@ -29,16 +29,11 @@
         --danger: #ff5d5d;
         --press: #1c2026;
         --acc: #3ddc97;
-        /* Размеры по высоте только уменьшаются, если окно низкое, и никогда
-           не растут больше 42px / 14px / 36px. Порядок ужатия: сначала отступы
-           между строками (до 6px), потом строки (до 32px), потом отступ сверху.
-           --fixed — высота всего остального: вкладки, поля вокруг строк,
-           строка результата, рамки. */
-        --fixed: 100px;
-        --top: clamp(8px, calc(100dvh - var(--fixed) - 3 * 32px - 2 * 6px), 36px); /* отступ над вкладками */
-        --avail: calc(100dvh - var(--fixed) - var(--top)); /* на три строки с отступами */
-        --gap: clamp(6px, calc((var(--avail) - 3 * 42px) / 2), 14px); /* между строками */
-        --h: clamp(32px, calc((var(--avail) - 2 * var(--gap)) / 3), 42px); /* высота строки */
+        /* Фиксированные размеры под окно владельца: 480×250 (верхняя часть
+           разделённого экрана на Fold 7). Вся вёрстка ≈ 248px по высоте. */
+        --top: 28px; /* отступ над вкладками */
+        --h: 38px; /* высота строки */
+        --gap: 10px; /* между строками */
         --lw: 66px; /* ширина подписи */
         --gut: 12px;
         --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -124,7 +119,7 @@
         align-items: center;
         justify-content: center;
         gap: 7px;
-        height: 36px;
+        height: 34px;
         min-width: 0;
         border-right: 1px solid var(--line);
         font-size: 12px;
@@ -204,17 +199,26 @@
         display: flex;
         align-items: center;
         gap: 14px;
-        min-height: 22px;
+        min-height: 16px;
         font: 11px var(--mono);
         color: var(--dim);
       }
 
       /* ---------- Поля ---------- */
 
+      /* Настройки плотнее, чтобы влезали в окно 480×250 */
+      .fields.cfgview {
+        gap: 6px;
+      }
+
+      .rnote {
+        padding-left: 6px;
+      }
+
       .fields {
         display: grid;
         gap: var(--gap);
-        padding: 10px var(--gut);
+        padding: 6px var(--gut);
         container-type: inline-size;
       }
 
@@ -345,12 +349,12 @@
 
       /* ---------- Результат ---------- */
 
+      /* Всегда одна строка: длинное «готово …» обрезается, а не переносится */
       .result {
         display: flex;
         align-items: baseline;
-        flex-wrap: wrap;
-        gap: 2px 14px;
-        padding: 7px var(--gut);
+        gap: 14px;
+        padding: 6px var(--gut);
         background: var(--panel);
         border-top: 1px solid var(--line);
       }
@@ -366,9 +370,12 @@
       }
 
       .eta {
+        min-width: 0;
         font: 12px var(--mono);
         color: var(--muted);
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .eta.err {
@@ -497,8 +504,8 @@
           <button class="st" type="button" data-boost="down" aria-label="Уменьшить буст">÷2</button>
           <span class="bv" id="boost">×1</span>
           <button class="st" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
+          <span class="note rnote">на все вкладки</span>
         </div>
-        <div class="note">Множитель дохода для всех вкладок</div>
         <div class="row">
           <div class="lbl">Пуши</div>
           <button class="st tog" type="button" id="notifBtn" data-notif="toggle">выкл</button>
@@ -521,7 +528,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.5";
+        const VERSION = "2027-01-02.6";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
