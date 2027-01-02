@@ -169,6 +169,15 @@
         background: var(--tc);
       }
 
+      /* Готово (есть ≥ цели): название и квадратик цветом вкладки */
+      .tab.ready {
+        color: var(--tc);
+      }
+
+      .tab.ready::before {
+        opacity: 1;
+      }
+
       /* Вкладка настроек: шестерёнка и текущий буст, если он включён */
       .tab.cfg {
         gap: 5px;
@@ -528,7 +537,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.9";
+        const VERSION = "2027-01-02.10";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -692,6 +701,27 @@
         // Мантисса строкой: не больше digits знаков после точки, без хвостовых нулей
         const fmtMant = (v, digits) => (v.m === 0 ? "0" : String(+v.m.toFixed(digits)));
 
+        // Для показа: мантисса всегда с двумя знаками (как в игре: 5.43)
+        function fmt2(v) {
+          if (v.m === 0) return ["0", "0"];
+          let m = v.m.toFixed(2);
+          let e = v.e;
+          if (m === "10.00") {
+            m = "1.00";
+            e += 1;
+          }
+          return [m, String(e)];
+        }
+
+        // Хранить число в виде d.ddd × 10^n (72 × 10^24 → 7.2 × 10^25),
+        // чтобы степень на экране совпадала с сохранённой
+        function normPair(s, p) {
+          const v = parse(s[p + "M"], s[p + "E"]);
+          if (v.e < 0) return; // отрицательную степень поле не принимает — оставляем как есть
+          s[p + "M"] = fmtMant(v, 6);
+          s[p + "E"] = String(v.e);
+        }
+
         // Всё, что нужно для расчёта вкладки; null — если доход не задан
         function calc(s) {
           const rate = parse(s.rateM, s.rateE);
@@ -746,6 +776,13 @@
             s.boosted = true;
             save(id);
           }
+        }
+
+        // Старые значения (например, 72 × 10^24) приводим к виду d.ddd × 10^n
+        for (const id of TAB_IDS) {
+          normPair(tabs[id], "rate");
+          normPair(tabs[id], "target");
+          save(id);
         }
 
         if (!document.hidden) {
@@ -846,8 +883,13 @@
             b.classList.toggle("on", on);
             b.setAttribute("aria-selected", String(on));
           }
-          for (const f of FIELDS) {
-            if (!HAVE.includes(f) && editing !== f) flds[f].textContent = s[f];
+          // Доход и цель — в формате d.dd; пока печатают в одном поле пары,
+          // второе показывает сохранённое как есть (иначе степень прыгала бы)
+          for (const p of ["rate", "target"]) {
+            const [m, e] = fmt2(parse(s[p + "M"], s[p + "E"]));
+            const mid = editing === p + "M" || editing === p + "E";
+            if (editing !== p + "M") flds[p + "M"].textContent = mid ? s[p + "M"] : m;
+            if (editing !== p + "E") flds[p + "E"].textContent = mid ? s[p + "E"] : e;
           }
           el.boost.textContent = `×${boost}`;
           el.boost.classList.toggle("up", boost > 1);
@@ -859,6 +901,22 @@
         // (цель − есть сейчас) / (доход × буст). Пока ты в игре, «Есть» растёт
         // при ×1, поэтому с бустом ×2 отсчёт на экране идёт вдвое медленнее.
         let shownLeft = null; // показанное оставшееся время, сек — для тиков
+
+        // Вкладки, где уже есть ≥ цели, подсвечены цветом вкладки
+        function renderReady() {
+          const now = Date.now();
+          for (const b of tabBtns) {
+            const s = tabs[b.dataset.tab];
+            let ready = false;
+            // Незаполненная вкладка (доход 1, цель 1 по умолчанию) — не в счёт
+            const blank = s && s.rateM === "1" && s.rateE === "0" && s.targetM === "1" && s.targetE === "0";
+            if (s && !blank && parse(s.rateM, s.rateE).m > 0) {
+              const target = parse(s.targetM, s.targetE);
+              ready = target.m > 0 && sub(target, liveHave(s, now)).m <= 0;
+            }
+            b.classList.toggle("ready", ready);
+          }
+        }
 
         function renderResult() {
           const s = cur();
@@ -901,10 +959,9 @@
 
         // «Есть» растёт на глазах (кроме поля, в котором сейчас печатают)
         function renderHave(now) {
-          const h = liveHave(cur(), now);
-          // Всегда три знака после точки, чтобы число не прыгало по ширине
-          if (editing !== "haveM") flds.haveM.textContent = h.m === 0 ? "0" : h.m.toFixed(3);
-          if (editing !== "haveE") flds.haveE.textContent = String(h.e);
+          const [m, e] = fmt2(liveHave(cur(), now));
+          if (editing !== "haveM") flds.haveM.textContent = m;
+          if (editing !== "haveE") flds.haveE.textContent = e;
         }
 
         /* ---------- Ввод в поля ---------- */
@@ -957,13 +1014,17 @@
             rollForward(s);
             save();
             haveBase = liveHave(s);
-            node.dataset.ph = HAVE.includes(f) ? node.textContent : s[f];
+            node.dataset.ph = node.textContent; // прежнее значение — как было на экране
             node.textContent = "";
           });
 
           node.addEventListener("blur", () => {
             if (editing === f) editing = null;
-            node.textContent = HAVE.includes(f) ? "" : cur()[f];
+            if (!HAVE.includes(f)) {
+              normPair(cur(), f.slice(0, -1));
+              save();
+            }
+            node.textContent = "";
             node.dataset.ph = "";
             render();
           });
@@ -1318,6 +1379,7 @@
           clearTimeout(tickTimer);
           if (!document.hidden) store.set(SEEN_KEY, String(Date.now()));
           renderResult();
+          renderReady();
           checkNotify();
           // Следующий тик — на момент, когда сменится показанная секунда.
           // В игре показанное время убывает со скоростью 1/буст, вне игры — 1.
