@@ -521,7 +521,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.4";
+        const VERSION = "2027-01-02.5";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -771,7 +771,12 @@
           notifNote: $("#notifNote"),
           notifState: $("#notifState"),
         };
-        $("#version").textContent = `версия ${VERSION}`;
+        // Версия и размер окна в пикселях страницы — чтобы подгонять вёрстку под реальный экран
+        function renderVersion() {
+          $("#version").textContent = `версия ${VERSION} · окно ${innerWidth}×${innerHeight}`;
+        }
+        renderVersion();
+        addEventListener("resize", renderVersion);
 
         function render() {
           const s = cur();
