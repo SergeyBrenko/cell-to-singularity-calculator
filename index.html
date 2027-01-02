@@ -205,7 +205,7 @@
 
       .fields {
         display: grid;
-        gap: 10px;
+        gap: 14px;
         padding: 10px var(--gut);
         container-type: inline-size;
       }
@@ -380,10 +380,10 @@
 
       /* ---------- Адаптив ---------- */
 
-      @media (max-height: 300px) {
+      /* Компактный режим только для совсем низкого окна; отступ сверху остаётся */
+      @media (max-height: 220px) {
         :root {
           --h: 34px;
-          --top: 10px;
         }
 
         .tab {
@@ -482,17 +482,6 @@
           <button class="st ten" type="button" data-step="rateE" data-d="10">+10</button>
         </div>
 
-        <div class="row">
-          <div class="lbl">Цель</div>
-          <span class="fld m" id="targetM" contenteditable="plaintext-only" inputmode="decimal" enterkeyhint="next" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Цель, число"></span>
-          <span class="x">×10<sup>n</sup></span>
-          <button class="st ten" type="button" data-step="targetE" data-d="-10">−10</button>
-          <button class="st" type="button" data-step="targetE" data-d="-1">−1</button>
-          <span class="fld e" id="targetE" contenteditable="plaintext-only" inputmode="numeric" enterkeyhint="next" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Цель, степень"></span>
-          <button class="st" type="button" data-step="targetE" data-d="1">+1</button>
-          <button class="st ten" type="button" data-step="targetE" data-d="10">+10</button>
-        </div>
-
         <!-- Текущее значение: растёт само, ввод перезапускает отсчёт -->
         <div class="row">
           <div class="lbl">Есть</div>
@@ -500,10 +489,22 @@
           <span class="x">×10<sup>n</sup></span>
           <button class="st ten" type="button" data-step="haveE" data-d="-10">−10</button>
           <button class="st" type="button" data-step="haveE" data-d="-1">−1</button>
-          <span class="fld e" id="haveE" contenteditable="plaintext-only" inputmode="numeric" enterkeyhint="done" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Есть сейчас, степень"></span>
+          <span class="fld e" id="haveE" contenteditable="plaintext-only" inputmode="numeric" enterkeyhint="next" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Есть сейчас, степень"></span>
           <button class="st" type="button" data-step="haveE" data-d="1">+1</button>
           <button class="st ten" type="button" data-step="haveE" data-d="10">+10</button>
         </div>
+
+        <div class="row">
+          <div class="lbl">Цель</div>
+          <span class="fld m" id="targetM" contenteditable="plaintext-only" inputmode="decimal" enterkeyhint="next" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Цель, число"></span>
+          <span class="x">×10<sup>n</sup></span>
+          <button class="st ten" type="button" data-step="targetE" data-d="-10">−10</button>
+          <button class="st" type="button" data-step="targetE" data-d="-1">−1</button>
+          <span class="fld e" id="targetE" contenteditable="plaintext-only" inputmode="numeric" enterkeyhint="done" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-label="Цель, степень"></span>
+          <button class="st" type="button" data-step="targetE" data-d="1">+1</button>
+          <button class="st ten" type="button" data-step="targetE" data-d="10">+10</button>
+        </div>
+
       </main>
 
       <section class="fields cfgview">
@@ -536,12 +537,12 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.2";
+        const VERSION = "2027-01-02.3";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
         const TAB_IDS = ["evo", "tech", "dino", "cosmo", "event"];
-        const FIELDS = ["rateM", "rateE", "targetM", "targetE", "haveM", "haveE"];
+        const FIELDS = ["rateM", "rateE", "haveM", "haveE", "targetM", "targetE"];
         const HAVE = ["haveM", "haveE"];
         const MAX_LEN = { M: 10, E: 4 };
         const RE = { M: /^\d*(\.\d*)?$/, E: /^\d*$/ };
@@ -798,7 +799,7 @@
             b.setAttribute("aria-selected", String(on));
           }
           for (const f of FIELDS) {
-            if (!HAVE.includes(f) && document.activeElement !== flds[f]) flds[f].textContent = s[f];
+            if (!HAVE.includes(f) && editing !== f) flds[f].textContent = s[f];
           }
           el.boost.textContent = `×${boost}`;
           el.boost.classList.toggle("up", boost > 1);
@@ -847,8 +848,8 @@
         function renderHave(now) {
           const h = liveHave(cur(), now);
           // Всегда три знака после точки, чтобы число не прыгало по ширине
-          if (document.activeElement !== flds.haveM) flds.haveM.textContent = h.m === 0 ? "0" : h.m.toFixed(3);
-          if (document.activeElement !== flds.haveE) flds.haveE.textContent = String(h.e);
+          if (editing !== "haveM") flds.haveM.textContent = h.m === 0 ? "0" : h.m.toFixed(3);
+          if (editing !== "haveE") flds.haveE.textContent = String(h.e);
         }
 
         /* ---------- Ввод в поля ---------- */
@@ -860,6 +861,12 @@
             if (i !== -1) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, "");
           }
           return t.slice(0, MAX_LEN[k]);
+        }
+
+        // Мантисса всегда вида d.ddd: точка ставится сама после первой цифры
+        function mask(t) {
+          const d = t.replace(/\./g, "");
+          return d ? (d[0] + "." + d.slice(1)).slice(0, MAX_LEN.M) : "";
         }
 
         function caretToEnd(node) {
@@ -878,6 +885,8 @@
         }
 
         let haveBase = { m: 0, e: 0 };
+        // Поле, в котором сейчас печатают: его содержимое не перерисовываем
+        let editing = null;
 
         for (const f of FIELDS) {
           const node = flds[f];
@@ -886,6 +895,7 @@
           // Тап по полю очищает его — сразу набираешь новое число.
           // Прежнее значение остаётся подсказкой и вернётся, если ничего не ввести.
           node.addEventListener("focus", () => {
+            editing = f;
             // Фиксируем накопленное до правки; для «Есть» запоминаем, что было
             // на экране: вторая половина числа (мантисса или степень) берётся отсюда
             const s = cur();
@@ -897,6 +907,7 @@
           });
 
           node.addEventListener("blur", () => {
+            if (editing === f) editing = null;
             node.textContent = HAVE.includes(f) ? "" : cur()[f];
             node.dataset.ph = "";
             render();
@@ -916,9 +927,11 @@
             }
           });
 
-          node.addEventListener("input", () => {
+          node.addEventListener("input", (e) => {
             const raw = node.textContent;
-            const t = clean(raw, k);
+            let t = clean(raw, k);
+            // При стирании точку обратно не добавляем, иначе «7.» не стереть
+            if (k === "M" && !String(e.inputType || "").startsWith("delete")) t = mask(t);
             if (t !== raw) {
               node.textContent = t;
               caretToEnd(node);
