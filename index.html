@@ -504,7 +504,7 @@
           <button class="st" type="button" data-boost="down" aria-label="Уменьшить буст">÷2</button>
           <span class="bv" id="boost">×1</span>
           <button class="st" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
-          <span class="note rnote">на все вкладки</span>
+          <span class="note rnote">пока калькулятор закрыт</span>
         </div>
         <div class="row">
           <div class="lbl">Пуши</div>
@@ -528,7 +528,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.6";
+        const VERSION = "2027-01-02.7";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -632,6 +632,13 @@
           boost = legacyBoost[active] || 1;
           store.set(`${KEY}.boost`, String(boost));
         }
+
+        // Буст действует только вне игры. Калькулятор открыт рядом с игрой,
+        // поэтому «калькулятор на экране» = «ты в игре» (доход ×1), а пока он
+        // закрыт или свёрнут — доход × буст (в игре это зачисляется при входе).
+        const AWAY_KEY = `${KEY}.away`; // "1" — сейчас вне игры
+        const SEEN_KEY = `${KEY}.lastVisible`; // когда калькулятор последний раз был на экране
+        let away = store.get(AWAY_KEY) === "1";
         const cur = () => tabs[active];
         const save = (id = active) => store.set(`${KEY}.tab.${id}`, JSON.stringify(tabs[id]));
 
@@ -685,7 +692,7 @@
         function calc(s) {
           const rate = parse(s.rateM, s.rateE);
           if (rate.m <= 0) return null;
-          const eff = norm(rate.m * boost, rate.e);
+          const eff = norm(rate.m * (away ? boost : 1), rate.e);
           const have = parse(s.haveM, s.haveE);
           const need = sub(parse(s.targetM, s.targetE), have);
           const t = need.m > 0 ? div(need, eff) : { m: 0, e: 0 };
@@ -700,6 +707,51 @@
           return add(c.have, norm(c.eff.m * Math.max(0, (now - s.startedAt) / 1000), c.eff.e));
         }
         const toNum = (s) => (s.m === 0 ? 0 : s.e > 300 ? Infinity : s.e < -300 ? 0 : s.m * Math.pow(10, s.e));
+
+        /* ---------- В игре / вне игры ---------- */
+
+        // Калькулятор ушёл с экрана: фиксируем накопленное при ×1,
+        // дальше считаем с бустом (и переставляем уведомления)
+        function goAway() {
+          if (away) return;
+          const now = Date.now();
+          for (const id of TAB_IDS) {
+            rollForward(tabs[id], now);
+            save(id);
+          }
+          away = true;
+          store.set(AWAY_KEY, "1");
+          store.set(SEEN_KEY, String(now));
+          syncAlarms();
+        }
+
+        // Калькулятор снова на экране (или открыт заново): засчитываем время
+        // отсутствия с бустом. Если событие ухода не пришло (приложение убили),
+        // всё после последнего «был на экране» тоже считаем временем вне игры.
+        function settle() {
+          const now = Date.now();
+          const seen = Number(store.get(SEEN_KEY)) || now;
+          for (const id of TAB_IDS) {
+            const s = tabs[id];
+            const rate = parse(s.rateM, s.rateE);
+            const t0 = s.startedAt;
+            const hereUntil = away ? t0 : Math.min(now, Math.max(t0, seen));
+            if (rate.m > 0) {
+              let h = parse(s.haveM, s.haveE);
+              h = add(h, norm(rate.m * Math.max(0, (hereUntil - t0) / 1000), rate.e));
+              h = add(h, norm(rate.m * boost * Math.max(0, (now - hereUntil) / 1000), rate.e));
+              s.haveM = fmtMant(h, 6);
+              s.haveE = String(h.e);
+            }
+            s.startedAt = now;
+            save(id);
+          }
+          away = false;
+          store.set(AWAY_KEY, "0");
+          store.set(SEEN_KEY, String(now));
+        }
+
+        if (!document.hidden) settle();
 
         /* ---------- Форматирование ---------- */
 
@@ -1256,6 +1308,7 @@
         let tickTimer = 0;
         function tick() {
           clearTimeout(tickTimer);
+          if (!document.hidden && !away) store.set(SEEN_KEY, String(Date.now()));
           renderResult();
           checkNotify();
           const end = endOf(active);
@@ -1266,8 +1319,13 @@
         setInterval(checkUpdate, 24 * 60 * 60 * 1000);
         setTimeout(checkUpdate, 3000);
         document.addEventListener("visibilitychange", () => {
-          if (document.hidden) return;
-          tick();
+          if (document.hidden) {
+            goAway();
+            return;
+          }
+          settle();
+          render();
+          syncAlarms();
           checkUpdate();
           // Разрешение могли поменять в настройках Android, пока нас не было
           if (native) {
