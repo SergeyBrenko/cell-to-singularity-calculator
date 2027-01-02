@@ -547,7 +547,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2026-12-29.1";
+        const VERSION = "2027-01-02.1";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -657,6 +657,7 @@
           cur().startedAt = Date.now();
           save();
           render();
+          syncAlarms();
         }
 
         /* ---------- Числа вида m × 10^e ---------- */
@@ -931,6 +932,7 @@
             save(id);
           }
           render();
+          syncAlarms();
         }
 
         document.addEventListener("click", (e) => {
@@ -960,9 +962,23 @@
         // может заморозить страницу — тогда уведомление не придёт.
         const NOTIFY_KEY = `${KEY}.notify`;
         const NOTIFIED_KEY = `${KEY}.notified`;
+        // Отсчёты короче этого не уведомляем: иначе пустые вкладки (1 / 1)
+        // «досчитывают» сразу после изменения буста
+        const MIN_NOTIFY_MS = 5000;
         const TAB_NAMES = { evo: "Эво", tech: "Техно", dino: "Дино", cosmo: "Космо", event: "Ивент" };
-        const canNotify = "Notification" in window && "serviceWorker" in navigator;
-        let notifyOn = canNotify && store.get(NOTIFY_KEY) === "1" && Notification.permission === "granted";
+        // Внутри Android-приложения (папка android/) уведомления ставит Android
+        // через будильник — они приходят и при закрытом приложении
+        const native = window.CtsAndroid || null;
+        function nativeInfo() {
+          try {
+            return JSON.parse(native.info());
+          } catch {
+            return {};
+          }
+        }
+        const canNotify = !!native || ("Notification" in window && "serviceWorker" in navigator);
+        const permitted = () => (native ? !!nativeInfo().notifications : canNotify && Notification.permission === "granted");
+        let notifyOn = store.get(NOTIFY_KEY) === "1" && permitted();
         let swReg = null;
         let notified = {};
         try {
@@ -986,6 +1002,11 @@
         const PERM_NAMES = { granted: "разрешены", denied: "запрещены", default: "не спрашивали" };
 
         async function renderNotifyState() {
+          if (native) {
+            const i = nativeInfo();
+            el.notifState.textContent = `Android-приложение ${i.version || ""} · уведомления: ${i.notifications ? "разрешены" : "запрещены"} · точные будильники: ${i.exact ? "да" : "нет"}`;
+            return;
+          }
           if (!canNotify) {
             el.notifState.textContent = "браузер не поддерживает уведомления";
             return;
@@ -1052,7 +1073,12 @@
           if (notifyOn) {
             notifyOn = false;
             store.set(NOTIFY_KEY, "0");
+            syncAlarms();
             renderNotify("Уведомление, когда отсчёт на любой вкладке дойдёт до нуля");
+            return;
+          }
+          if (native) {
+            native.requestPermission(); // ответ придёт в window.ctsNativePermission
             return;
           }
           if (!(await askPermission())) return;
@@ -1065,6 +1091,15 @@
         // Тест: одно уведомление сразу и одно через 10 секунд — можно успеть
         // переключиться в игру и проверить, что оно появляется поверх неё
         async function testNotify() {
+          if (native) {
+            if (!nativeInfo().notifications) {
+              renderNotify("Нет разрешения на уведомления — нажми «вкл»");
+              return;
+            }
+            native.test();
+            renderNotify("Тест отправлен. Второе придёт через 10 секунд — можно закрыть приложение");
+            return;
+          }
           if (!(await askPermission())) return;
           if (!(await notify("Тест", "Уведомления работают", "test"))) return;
           renderNotify("Тест отправлен. Второе уведомление придёт через 10 секунд");
@@ -1091,11 +1126,12 @@
         }
 
         function checkNotify() {
-          if (!notifyOn) return;
+          if (!notifyOn || native) return; // в Android-приложении уведомляет будильник
           const now = Date.now();
           for (const id of TAB_IDS) {
             const end = endOf(id);
             if (end === null || end > now || notified[id] === end) continue;
+            if (end - tabs[id].startedAt < MIN_NOTIFY_MS) continue;
             notified[id] = end;
             store.set(NOTIFIED_KEY, JSON.stringify(notified));
             // Если заметили слишком поздно (страница спала) — не шлём
@@ -1105,13 +1141,47 @@
         }
 
         // Тап по уведомлению открывает нужную вкладку (sw.js присылает её id)
-        if (canNotify) {
+        // Передаём Android-приложению время окончания каждой вкладки;
+        // будильник заменяется при каждом изменении и снимается, если не нужен
+        function syncAlarms() {
+          if (!native) return;
+          const now = Date.now();
+          for (const id of TAB_IDS) {
+            const end = endOf(id);
+            try {
+              if (notifyOn && end !== null && end > now && end - tabs[id].startedAt >= MIN_NOTIFY_MS) native.schedule(id, end, `${TAB_NAMES[id]} — готово`, "Цель накоплена");
+              else native.cancel(id);
+            } catch {
+              /* старая версия приложения */
+            }
+          }
+        }
+
+        if (native) {
+          window.ctsNativePermission = (granted) => {
+            if (granted) {
+              notifyOn = true;
+              store.set(NOTIFY_KEY, "1");
+              syncAlarms();
+              renderNotify("Включены. Придут, даже если приложение закрыто");
+            } else {
+              renderNotify("Уведомления запрещены — открываю настройки, включи их там");
+              native.openSettings();
+            }
+          };
+        }
+        window.ctsOpenTab = (id) => {
+          if (TAB_IDS.includes(id)) setTab(id);
+        };
+
+        if (canNotify && !native) {
           navigator.serviceWorker.addEventListener("message", (e) => {
             if (e.data && TAB_IDS.includes(e.data.tab)) setTab(e.data.tab);
           });
           if (notifyOn) ensureSW().catch((e) => renderNotify(`Не удалось запустить service worker: ${errText(e)}`));
         }
         markEnded();
+        syncAlarms();
         // Включали, но в этом окне разрешения нет (например, включали во вкладке
         // Chrome, а открыто установленное приложение — у него своё разрешение)
         renderNotify(
@@ -1161,6 +1231,12 @@
           if (document.hidden) return;
           tick();
           checkUpdate();
+          // Разрешение могли поменять в настройках Android, пока нас не было
+          if (native) {
+            notifyOn = store.get(NOTIFY_KEY) === "1" && permitted();
+            renderNotify();
+            syncAlarms();
+          }
         });
 
         render();

@@ -1,1 +1,8 @@
 .DS_Store
+
+# Android
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
