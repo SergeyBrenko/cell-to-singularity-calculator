@@ -528,7 +528,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.7";
+        const VERSION = "2027-01-02.8";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -855,33 +855,40 @@
           tick();
         }
 
+        // Показываем, когда будет готово, если выйти из игры прямо сейчас:
+        // (цель − есть сейчас) / (доход × буст). Пока ты в игре, «Есть» растёт
+        // при ×1, поэтому с бустом ×2 отсчёт на экране идёт вдвое медленнее.
+        let shownLeft = null; // показанное оставшееся время, сек — для тиков
+
         function renderResult() {
           const s = cur();
-          const c = calc(s);
           const now = Date.now();
+          const rate = parse(s.rateM, s.rateE);
           let big = "—";
           let eta = "";
           let err = false;
           let done = false;
+          shownLeft = null;
 
-          if (!c) {
+          if (rate.m <= 0) {
             eta = "доход должен быть больше 0";
             err = true;
-          } else if (c.total > HUGE) {
-            big = fmtYears(c.t);
-          } else if (c.total === 0) {
-            big = "Готово";
-            done = true;
-            eta = "уже хватает";
           } else {
-            const left = (c.end - now) / 1000;
-            if (left <= 0) {
+            const need = sub(parse(s.targetM, s.targetE), liveHave(s, now));
+            if (need.m <= 0) {
               big = "Готово";
               done = true;
-              eta = `было готово ${fmtEta(c.end)}`;
+              eta = "уже хватает";
             } else {
-              big = fmtDur(left);
-              eta = `готово ${fmtEta(c.end)}`;
+              const t = div(need, norm(rate.m * boost, rate.e));
+              const left = toNum(t);
+              if (left > HUGE) {
+                big = fmtYears(t);
+              } else {
+                big = fmtDur(left);
+                eta = `готово ${fmtEta(now + left * 1000)}`;
+                shownLeft = left;
+              }
             }
           }
 
@@ -1311,9 +1318,11 @@
           if (!document.hidden && !away) store.set(SEEN_KEY, String(Date.now()));
           renderResult();
           checkNotify();
-          const end = endOf(active);
-          const left = end === null ? 0 : (end - Date.now()) % 1000;
-          tickTimer = setTimeout(tick, (left > 0 ? left : 1000) + 15);
+          // Следующий тик — на момент, когда сменится показанная секунда.
+          // В игре показанное время убывает со скоростью 1/буст, вне игры — 1.
+          const speed = away ? 1 : 1 / boost;
+          const frac = shownLeft === null ? 1 : shownLeft % 1 || 1;
+          tickTimer = setTimeout(tick, Math.min(frac / speed, 1) * 1000 + 15);
         }
 
         setInterval(checkUpdate, 24 * 60 * 60 * 1000);
