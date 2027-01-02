@@ -504,7 +504,7 @@
           <button class="st" type="button" data-boost="down" aria-label="Уменьшить буст">÷2</button>
           <span class="bv" id="boost">×1</span>
           <button class="st" type="button" data-boost="up" aria-label="Увеличить буст">×2</button>
-          <span class="note rnote">пока калькулятор закрыт</span>
+          <span class="note rnote">вне текущего режима</span>
         </div>
         <div class="row">
           <div class="lbl">Пуши</div>
@@ -528,7 +528,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.8";
+        const VERSION = "2027-01-02.9";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
@@ -623,6 +623,9 @@
             o = null;
           }
           tabs[id] = sanitize(o);
+          // boosted — вкладка копит с бустом (её режим сейчас не играется).
+          // Раньше был общий флаг «вне игры» — берём его, если своего нет.
+          tabs[id].boosted = o && typeof o.boosted === "boolean" ? o.boosted : store.get(`${KEY}.away`) === "1";
           if (o && validBoost(o.boost)) legacyBoost[id] = o.boost;
         }
 
@@ -633,12 +636,13 @@
           store.set(`${KEY}.boost`, String(boost));
         }
 
-        // Буст действует только вне игры. Калькулятор открыт рядом с игрой,
-        // поэтому «калькулятор на экране» = «ты в игре» (доход ×1), а пока он
-        // закрыт или свёрнут — доход × буст (в игре это зачисляется при входе).
-        const AWAY_KEY = `${KEY}.away`; // "1" — сейчас вне игры
+        // Буст действует вне режима, в который ты сейчас играешь. В игре четыре
+        // независимых режима: основной (Эво и Техно вместе), Дино, Космо, Ивент.
+        // Играешь в тот, чья вкладка выбрана в калькуляторе, — он идёт при ×1,
+        // остальные копят с бустом (в игре это зачисляется при входе в режим).
+        // Калькулятор закрыт или свёрнут — с бустом все.
+        const MODE = { evo: "main", tech: "main", dino: "dino", cosmo: "cosmo", event: "event" };
         const SEEN_KEY = `${KEY}.lastVisible`; // когда калькулятор последний раз был на экране
-        let away = store.get(AWAY_KEY) === "1";
         const cur = () => tabs[active];
         const save = (id = active) => store.set(`${KEY}.tab.${id}`, JSON.stringify(tabs[id]));
 
@@ -692,7 +696,7 @@
         function calc(s) {
           const rate = parse(s.rateM, s.rateE);
           if (rate.m <= 0) return null;
-          const eff = norm(rate.m * (away ? boost : 1), rate.e);
+          const eff = norm(rate.m * (s.boosted ? boost : 1), rate.e);
           const have = parse(s.haveM, s.haveE);
           const need = sub(parse(s.targetM, s.targetE), have);
           const t = need.m > 0 ? div(need, eff) : { m: 0, e: 0 };
@@ -708,50 +712,46 @@
         }
         const toNum = (s) => (s.m === 0 ? 0 : s.e > 300 ? Infinity : s.e < -300 ? 0 : s.m * Math.pow(10, s.e));
 
-        /* ---------- В игре / вне игры ---------- */
+        /* ---------- Активный режим / остальные ---------- */
 
-        // Калькулятор ушёл с экрана: фиксируем накопленное при ×1,
-        // дальше считаем с бустом (и переставляем уведомления)
-        function goAway() {
-          if (away) return;
+        const wantBoosted = (id) => document.hidden || MODE[id] !== MODE[active];
+
+        // Переводим вкладки в нужный режим: накопленное фиксируется при старом,
+        // дальше считается при новом. При смене вкладки, уходе и возвращении.
+        function applyModes(sync = true) {
           const now = Date.now();
+          let any = false;
           for (const id of TAB_IDS) {
-            rollForward(tabs[id], now);
+            const s = tabs[id];
+            const want = wantBoosted(id);
+            if (s.boosted === want) continue;
+            rollForward(s, now);
+            s.boosted = want;
             save(id);
+            any = true;
           }
-          away = true;
-          store.set(AWAY_KEY, "1");
-          store.set(SEEN_KEY, String(now));
-          syncAlarms();
+          if (!document.hidden) store.set(SEEN_KEY, String(now));
+          if (any && sync) syncAlarms(); // будильники пересчитываются под новый режим
         }
 
-        // Калькулятор снова на экране (или открыт заново): засчитываем время
-        // отсутствия с бустом. Если событие ухода не пришло (приложение убили),
-        // всё после последнего «был на экране» тоже считаем временем вне игры.
-        function settle() {
+        // Приложение могли убить так, что уход не зафиксировался. Тогда у вкладок,
+        // которые считались «в игре», время после последнего «был на экране» — с бустом.
+        function settleStale() {
           const now = Date.now();
           const seen = Number(store.get(SEEN_KEY)) || now;
           for (const id of TAB_IDS) {
             const s = tabs[id];
-            const rate = parse(s.rateM, s.rateE);
-            const t0 = s.startedAt;
-            const hereUntil = away ? t0 : Math.min(now, Math.max(t0, seen));
-            if (rate.m > 0) {
-              let h = parse(s.haveM, s.haveE);
-              h = add(h, norm(rate.m * Math.max(0, (hereUntil - t0) / 1000), rate.e));
-              h = add(h, norm(rate.m * boost * Math.max(0, (now - hereUntil) / 1000), rate.e));
-              s.haveM = fmtMant(h, 6);
-              s.haveE = String(h.e);
-            }
-            s.startedAt = now;
+            if (s.boosted) continue;
+            rollForward(s, Math.min(now, Math.max(s.startedAt, seen)));
+            s.boosted = true;
             save(id);
           }
-          away = false;
-          store.set(AWAY_KEY, "0");
-          store.set(SEEN_KEY, String(now));
         }
 
-        if (!document.hidden) settle();
+        if (!document.hidden) {
+          settleStale();
+          applyModes(false); // будильники поставит блок уведомлений при запуске
+        }
 
         /* ---------- Форматирование ---------- */
 
@@ -1015,6 +1015,7 @@
             showCfg = false;
             active = id;
             store.set(`${KEY}.active`, active);
+            applyModes(); // сменил вкладку = сменил режим в игре
           }
           render();
         }
@@ -1315,12 +1316,12 @@
         let tickTimer = 0;
         function tick() {
           clearTimeout(tickTimer);
-          if (!document.hidden && !away) store.set(SEEN_KEY, String(Date.now()));
+          if (!document.hidden) store.set(SEEN_KEY, String(Date.now()));
           renderResult();
           checkNotify();
           // Следующий тик — на момент, когда сменится показанная секунда.
           // В игре показанное время убывает со скоростью 1/буст, вне игры — 1.
-          const speed = away ? 1 : 1 / boost;
+          const speed = cur().boosted ? 1 : 1 / boost;
           const frac = shownLeft === null ? 1 : shownLeft % 1 || 1;
           tickTimer = setTimeout(tick, Math.min(frac / speed, 1) * 1000 + 15);
         }
@@ -1329,10 +1330,11 @@
         setTimeout(checkUpdate, 3000);
         document.addEventListener("visibilitychange", () => {
           if (document.hidden) {
-            goAway();
+            applyModes(); // ушёл — все режимы с бустом
             return;
           }
-          settle();
+          settleStale();
+          applyModes();
           render();
           syncAlarms();
           checkUpdate();
