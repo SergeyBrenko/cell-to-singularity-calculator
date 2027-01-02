@@ -29,10 +29,18 @@
         --danger: #ff5d5d;
         --press: #1c2026;
         --acc: #3ddc97;
-        --h: 42px; /* высота строки */
+        /* Размеры по высоте только уменьшаются, если окно низкое, и никогда
+           не растут больше 42px / 14px / 36px. Порядок ужатия: сначала отступы
+           между строками (до 6px), потом строки (до 32px), потом отступ сверху.
+           --fixed — высота всего остального: вкладки, поля вокруг строк,
+           строка результата, рамки. */
+        --fixed: 100px;
+        --top: clamp(8px, calc(100dvh - var(--fixed) - 3 * 32px - 2 * 6px), 36px); /* отступ над вкладками */
+        --avail: calc(100dvh - var(--fixed) - var(--top)); /* на три строки с отступами */
+        --gap: clamp(6px, calc((var(--avail) - 3 * 42px) / 2), 14px); /* между строками */
+        --h: clamp(32px, calc((var(--avail) - 2 * var(--gap)) / 3), 42px); /* высота строки */
         --lw: 66px; /* ширина подписи */
         --gut: 12px;
-        --top: 36px; /* отступ над вкладками */
         --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
       }
@@ -205,7 +213,7 @@
 
       .fields {
         display: grid;
-        gap: 14px;
+        gap: var(--gap);
         padding: 10px var(--gut);
         container-type: inline-size;
       }
@@ -380,30 +388,6 @@
 
       /* ---------- Адаптив ---------- */
 
-      /* Компактный режим только для совсем низкого окна; отступ сверху остаётся */
-      @media (max-height: 220px) {
-        :root {
-          --h: 34px;
-        }
-
-        .tab {
-          height: 32px;
-        }
-
-        .fields {
-          gap: 6px;
-          padding: 6px var(--gut);
-        }
-
-        .result {
-          padding: 5px var(--gut);
-        }
-
-        .big {
-          font-size: 20px;
-        }
-      }
-
       /* Совсем узко: без ±10 */
       @container (max-width: 350px) {
         .st.ten {
@@ -537,7 +521,7 @@
 
         // Менять при каждом изменении сайта: по нему открытая страница
         // и установленное приложение понимают, что пора обновиться.
-        const VERSION = "2027-01-02.3";
+        const VERSION = "2027-01-02.4";
 
         const KEY = "cts.v3";
         const OLD_KEY = "waitTimeCalculator.v2";
